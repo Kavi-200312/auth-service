@@ -14,14 +14,7 @@ import { ERROR_CODES } from '../../../common/constants/error.constants';
 import { AppException } from '../../../common/errors/app.exception';
 import type { JwtClaims } from '../../../common/types/auth.types';
 import { AppConfigService } from '../../../config/config.service';
-import type { AccessTokenInput, JwksDocument, PublicJwk } from '../auth.types';
-
-interface LoadedKeyState {
-  readonly activeKeyId: string;
-  readonly signingKey: KeyLike;
-  readonly verifyKeys: ReadonlyMap<string, KeyLike>;
-  readonly jwks: JwksDocument;
-}
+import type { AccessTokenInput, JwksDocument, LoadedKeyState, PublicJwk } from '../auth.types';
 
 @Injectable()
 export class JwtKeyService implements OnModuleInit {
@@ -94,7 +87,11 @@ export class JwtKeyService implements OnModuleInit {
 
   private ensureLoaded(): Promise<LoadedKeyState> {
     if (!this.initPromise) {
-      this.initPromise = this.loadKeys();
+      this.initPromise = this.loadKeys().catch((err: unknown) => {
+        // Clear poisoned promise so transient key-load failures can recover.
+        this.initPromise = null;
+        throw err;
+      });
     }
     return this.initPromise;
   }

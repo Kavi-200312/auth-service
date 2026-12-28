@@ -151,13 +151,14 @@ export class RbacService {
     return this.rbacRepository.listScopes();
   }
 
-  async createScope(dto: CreateScopeDto): Promise<ScopeView> {
+  async createScope(dto: CreateScopeDto, actorId?: string): Promise<ScopeView> {
     const scope = await this.rbacRepository.createScope({
       code: dto.code,
       rank: dto.rank,
       description: dto.description,
     });
     await this.auditService?.record({
+      actorId: actorId ?? null,
       action: AUDIT_ACTIONS.SCOPE_CREATED,
       metadata: { code: scope.code, rank: scope.rank },
     });
@@ -168,7 +169,7 @@ export class RbacService {
     return this.rbacRepository.listRolesWithGrants();
   }
 
-  async createRole(dto: CreateRoleDto): Promise<RoleWithGrantsView> {
+  async createRole(dto: CreateRoleDto, actorId?: string): Promise<RoleWithGrantsView> {
     // Step 1: Collect unique referenced permission and scope codes
     const permissionCodes = Array.from(new Set(dto.grants.map((g) => g.permissionCode)));
     const scopeCodes = Array.from(new Set(dto.grants.map((g) => g.scopeCode)));
@@ -197,6 +198,7 @@ export class RbacService {
       throw new AppException(ERROR_CODES.ERR_INTERNAL);
     }
     await this.auditService?.record({
+      actorId: actorId ?? null,
       targetId: role.id,
       action: AUDIT_ACTIONS.ROLE_CREATED,
       metadata: { name: role.name },
@@ -207,6 +209,7 @@ export class RbacService {
   async setRolePermissions(
     roleId: string,
     dto: SetRolePermissionsDto,
+    actorId?: string,
   ): Promise<SetRolePermissionsResult> {
     // Step 1: Verify target role exists and collect referenced codes
     const existingRoleId = await this.rbacRepository.findRoleIdById(roleId);
@@ -240,6 +243,7 @@ export class RbacService {
     // Step 5: Invalidate Redis cache and emit audit strictly outside the DB transaction
     await this.invalidateUsersCache(affectedUserIds);
     await this.auditService?.record({
+      actorId: actorId ?? null,
       targetId: roleId,
       action: AUDIT_ACTIONS.ROLE_PERMISSIONS_UPDATED,
       metadata: { invalidatedUsers: affectedUserIds.length },
@@ -289,12 +293,13 @@ export class RbacService {
     return this.rbacRepository.listTeamsWithMemberCount();
   }
 
-  async createTeam(dto: CreateTeamDto): Promise<TeamView> {
+  async createTeam(dto: CreateTeamDto, actorId?: string): Promise<TeamView> {
     const team = await this.rbacRepository.createTeam({
       name: dto.name,
       description: dto.description,
     });
     await this.auditService?.record({
+      actorId: actorId ?? null,
       targetId: team.id,
       action: AUDIT_ACTIONS.TEAM_CREATED,
       metadata: { name: team.name },
@@ -302,7 +307,11 @@ export class RbacService {
     return team;
   }
 
-  async setTeamMembers(teamId: string, dto: SetTeamMembersDto): Promise<SetTeamMembersResult> {
+  async setTeamMembers(
+    teamId: string,
+    dto: SetTeamMembersDto,
+    actorId?: string,
+  ): Promise<SetTeamMembersResult> {
     // Step 1 & 2: Deduplicate IDs and validate team and all requested users exist
     const uniqueUserIds = Array.from(new Set(dto.userIds));
     const [existingTeamId, existingUserIds] = await Promise.all([
@@ -325,6 +334,7 @@ export class RbacService {
 
     // Step 5: Team membership is queried live (not cached in rbac:effective:*); emit audit outside tx
     await this.auditService?.record({
+      actorId: actorId ?? null,
       targetId: teamId,
       action: AUDIT_ACTIONS.TEAM_MEMBERS_UPDATED,
       metadata: { memberCount: uniqueUserIds.length },

@@ -6,6 +6,9 @@ import type {
 } from '../../common/constants/auth.constants';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import type {
+  CreateRefreshTokenInput,
+  CreateUserWithRoleInput,
+  CreateVerificationTokenInput,
   LockedRefreshTokenRow,
   UserAuthRecord,
   VerificationTokenRow,
@@ -87,12 +90,7 @@ export class AuthRepository {
   }
 
   async createUserWithRole(
-    input: {
-      readonly email: string;
-      readonly passwordHash: string;
-      readonly displayName: string;
-      readonly roleId: string;
-    },
+    input: CreateUserWithRoleInput,
     tx?: Prisma.TransactionClient,
   ): Promise<UserAuthRecord> {
     const row = await this.client(tx).user.create({
@@ -137,35 +135,34 @@ export class AuthRepository {
     userId: string,
     passwordHash: string,
     tx?: Prisma.TransactionClient,
-  ): Promise<void> {
-    await this.client(tx).user.update({
+  ): Promise<number> {
+    const updated = await this.client(tx).user.update({
       where: { id: userId },
       data: {
         passwordHash,
         tokenVersion: { increment: 1 },
       },
+      select: { tokenVersion: true },
     });
+    return updated.tokenVersion;
   }
 
   async bumpTokenVersion(
     userId: string,
     tx?: Prisma.TransactionClient,
-  ): Promise<void> {
-    await this.client(tx).user.update({
+  ): Promise<number> {
+    const updated = await this.client(tx).user.update({
       where: { id: userId },
       data: {
         tokenVersion: { increment: 1 },
       },
+      select: { tokenVersion: true },
     });
+    return updated.tokenVersion;
   }
 
   async createVerificationToken(
-    input: {
-      readonly userId: string;
-      readonly type: VerificationTokenType;
-      readonly tokenHash: string;
-      readonly expiresAt: Date;
-    },
+    input: CreateVerificationTokenInput,
     tx?: Prisma.TransactionClient,
   ): Promise<void> {
     await this.client(tx).verificationToken.create({
@@ -219,12 +216,7 @@ export class AuthRepository {
   }
 
   async createRefreshToken(
-    input: {
-      readonly sessionId: string;
-      readonly userId: string;
-      readonly tokenHash: string;
-      readonly expiresAt: Date;
-    },
+    input: CreateRefreshTokenInput,
     tx?: Prisma.TransactionClient,
   ): Promise<{ readonly id: string }> {
     return this.client(tx).refreshToken.create({

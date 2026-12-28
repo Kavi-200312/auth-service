@@ -206,7 +206,7 @@ export class AuthService {
     const newPasswordHash = await this.passwordService.hash(dto.newPassword);
     const now = new Date();
 
-    const userId = await this.prisma.runInTransaction(async (tx) => {
+    const { userId, tokenVersion } = await this.prisma.runInTransaction(async (tx) => {
       const tokenRow = await this.authRepository.findVerificationTokenByHash(
         tokenHash,
         VERIFICATION_TOKEN_TYPE.PASSWORD_RESET,
@@ -226,7 +226,7 @@ export class AuthService {
         now,
         tx,
       );
-      await this.authRepository.updatePasswordAndBumpTokenVersion(
+      const nextTokenVersion = await this.authRepository.updatePasswordAndBumpTokenVersion(
         tokenRow.userId,
         newPasswordHash,
         tx,
@@ -237,14 +237,14 @@ export class AuthService {
         now,
         tx,
       );
-      return tokenRow.userId;
+      return { userId: tokenRow.userId, tokenVersion: nextTokenVersion };
     });
 
-    // Denylist pre-reset access JWTs and audit strictly outside the DB transaction.
+    // Denylist pre-reset access JWTs by tokenVersion (avoids same-second lockout race) outside tx.
     await this.redis.setEx(
       REDIS_KEYS.revokedUser(userId),
       REDIS_TTL_SECONDS.REVOKED_USER,
-      String(Math.floor(now.getTime() / 1000)),
+      `tv:${tokenVersion}`,
     );
     await this.auditService?.record({
       actorId: userId,
@@ -418,20 +418,20 @@ export class AuthService {
 
   async logoutAll(user: AuthenticatedUser): Promise<void> {
     const now = new Date();
-    await this.prisma.runInTransaction(async (tx) => {
+    const tokenVersion = await this.prisma.runInTransaction(async (tx) => {
       await this.sessionsRepository.revokeAllUserSessions(
         user.id,
         SESSION_REVOKE_REASON.LOGOUT_ALL,
         now,
         tx,
       );
-      await this.authRepository.bumpTokenVersion(user.id, tx);
+      return this.authRepository.bumpTokenVersion(user.id, tx);
     });
     await Promise.all([
       this.redis.setEx(
         REDIS_KEYS.revokedUser(user.id),
         REDIS_TTL_SECONDS.REVOKED_USER,
-        String(Math.floor(now.getTime() / 1000)),
+        `tv:${tokenVersion}`,
       ),
       this.redis.setEx(
         REDIS_KEYS.revokedSession(user.sessionId),
@@ -495,7 +495,7 @@ export class AuthService {
         tx,
       );
       await this.authRepository.markRefreshTokenRotated(locked.id, createdToken.id, now, tx);
-      await this.sessionsRepository.touchSession(locked.session_id, now, tx);
+      await this.sessionsRepository.touchSession(locked.session_id, now, nextExpiresAt, tx);
 
       return {
         kind: 'rotated',
@@ -509,9 +509,12 @@ export class AuthService {
 
   private getDummyPasswordHash(): Promise<string> {
     if (!this.dummyPasswordHashPromise) {
-      this.dummyPasswordHashPromise = this.passwordService.hash(
-        this.tokenService.generateOpaqueToken(TOKEN_BYTES.REFRESH),
-      );
+      this.dummyPasswordHashPromise = this.passwordService
+        .hash(this.tokenService.generateOpaqueToken(TOKEN_BYTES.REFRESH))
+        .catch((err: unknown) => {
+          this.dummyPasswordHashPromise = null;
+          throw err;
+        });
     }
     return this.dummyPasswordHashPromise;
   }

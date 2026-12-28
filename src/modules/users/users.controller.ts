@@ -74,7 +74,8 @@ export class UsersController {
   updateUserStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateUserStatusDto,
+    @CurrentUser() actor: AuthenticatedUser,
   ): Promise<UpdateUserStatusResult> {
-    return this.usersService.updateUserStatus(id, dto);
+    return this.usersService.updateUserStatus(id, dto, actor.id);
   }
 }

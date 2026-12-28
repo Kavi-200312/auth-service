@@ -158,6 +158,7 @@ export class UsersService {
   async updateUserStatus(
     targetUserId: string,
     dto: UpdateUserStatusDto,
+    actorId?: string,
   ): Promise<UpdateUserStatusResult> {
     // Step 1: Determine whether status transition requires full session revocation
     const isSuspending = dto.status === USER_STATUS.SUSPENDED;
@@ -182,16 +183,16 @@ export class UsersService {
       return result;
     });
 
-    // Step 5: Immediately revoke unexpired JWTs via Redis marker and emit audit outside tx
+    // Step 5: Immediately revoke unexpired JWTs via tokenVersion marker and emit audit outside tx
     if (isSuspending) {
-      const revokedEpochSeconds = Math.floor(now.getTime() / 1000).toString();
       await this.redis.setEx(
         REDIS_KEYS.revokedUser(targetUserId),
         REDIS_TTL_SECONDS.REVOKED_USER,
-        revokedEpochSeconds,
+        `tv:${updated.tokenVersion}`,
       );
     }
     await this.auditService?.record({
+      actorId: actorId ?? null,
       targetId: targetUserId,
       action: AUDIT_ACTIONS.USER_STATUS_CHANGED,
       metadata: { status: dto.status },

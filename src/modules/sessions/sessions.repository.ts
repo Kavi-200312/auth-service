@@ -73,11 +73,12 @@ export class SessionsRepository {
   async touchSession(
     sessionId: string,
     now: Date,
+    expiresAt: Date,
     tx?: Prisma.TransactionClient,
   ): Promise<void> {
     await this.client(tx).session.update({
       where: { id: sessionId },
-      data: { lastUsedAt: now },
+      data: { lastUsedAt: now, expiresAt },
     });
   }
 

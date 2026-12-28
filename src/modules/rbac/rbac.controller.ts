@@ -42,8 +42,11 @@ export class RbacController {
   }
 
   @Post('scopes')
-  createScope(@Body() dto: CreateScopeDto): Promise<ScopeView> {
-    return this.rbacService.createScope(dto);
+  createScope(
+    @Body() dto: CreateScopeDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<ScopeView> {
+    return this.rbacService.createScope(dto, actor.id);
   }
 
   @Get('roles')
@@ -52,16 +55,20 @@ export class RbacController {
   }
 
   @Post('roles')
-  createRole(@Body() dto: CreateRoleDto): Promise<RoleWithGrantsView> {
-    return this.rbacService.createRole(dto);
+  createRole(
+    @Body() dto: CreateRoleDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<RoleWithGrantsView> {
+    return this.rbacService.createRole(dto, actor.id);
   }
 
   @Put('roles/:id/permissions')
   setRolePermissions(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: SetRolePermissionsDto,
+    @CurrentUser() actor: AuthenticatedUser,
   ): Promise<SetRolePermissionsResult> {
-    return this.rbacService.setRolePermissions(id, dto);
+    return this.rbacService.setRolePermissions(id, dto, actor.id);
   }
 
   @Put('users/:id/roles')
@@ -79,16 +86,20 @@ export class RbacController {
   }
 
   @Post('teams')
-  createTeam(@Body() dto: CreateTeamDto): Promise<TeamView> {
-    return this.rbacService.createTeam(dto);
+  createTeam(
+    @Body() dto: CreateTeamDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<TeamView> {
+    return this.rbacService.createTeam(dto, actor.id);
   }
 
   @Put('teams/:id/members')
   setTeamMembers(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: SetTeamMembersDto,
+    @CurrentUser() actor: AuthenticatedUser,
   ): Promise<SetTeamMembersResult> {
-    return this.rbacService.setTeamMembers(id, dto);
+    return this.rbacService.setTeamMembers(id, dto, actor.id);
   }
 
   @Post('evaluate')

@@ -1,5 +1,5 @@
-import type { JWK } from 'jose';
-import type { UserStatus } from '../../common/constants/auth.constants';
+import type { JWK, KeyLike } from 'jose';
+import type { UserStatus, VerificationTokenType } from '../../common/constants/auth.constants';
 
 export interface AccessTokenInput {
   readonly sub: string;
@@ -107,4 +107,32 @@ export interface VerificationTokenRow {
   readonly userId: string;
   readonly expiresAt: Date;
   readonly usedAt: Date | null;
+}
+
+export interface CreateUserWithRoleInput {
+  readonly email: string;
+  readonly passwordHash: string;
+  readonly displayName: string;
+  readonly roleId: string;
+}
+
+export interface CreateVerificationTokenInput {
+  readonly userId: string;
+  readonly type: VerificationTokenType;
+  readonly tokenHash: string;
+  readonly expiresAt: Date;
+}
+
+export interface CreateRefreshTokenInput {
+  readonly sessionId: string;
+  readonly userId: string;
+  readonly tokenHash: string;
+  readonly expiresAt: Date;
+}
+
+export interface LoadedKeyState {
+  readonly activeKeyId: string;
+  readonly signingKey: KeyLike;
+  readonly verifyKeys: ReadonlyMap<string, KeyLike>;
+  readonly jwks: JwksDocument;
 }
