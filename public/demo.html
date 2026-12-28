@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>auth-service — Interactive Test Harness</title>
+    <style>
+      body { font-family: system-ui, -apple-system, sans-serif; max-width: 780px; margin: 2rem auto; padding: 0 1rem; color: #111827; background: #f9fafb; }
+      h1 { font-size: 1.4rem; margin-bottom: 0.25rem; }
+      p.sub { color: #4b5563; margin-top: 0; font-size: 0.9rem; }
+      .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+      .row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
+      input { flex: 1 1 180px; padding: 0.5rem 0.6rem; border: 1px solid #d1d5db; border-radius: 6px; font-size: 0.9rem; }
+      button, a.btn { padding: 0.5rem 0.85rem; border: 1px solid #111827; border-radius: 6px; background: #111827; color: #fff; font-size: 0.88rem; cursor: pointer; text-decoration: none; }
+      button.secondary, a.btn.secondary { background: #fff; color: #111827; }
+      pre { background: #111827; color: #e5e7eb; padding: 0.9rem; border-radius: 8px; overflow-x: auto; font-size: 0.82rem; min-height: 120px; }
+      .meta { font-size: 0.8rem; color: #6b7280; }
+    </style>
+  </head>
+  <body>
+    <h1>auth-service — Demo &amp; Cookie/CSRF Harness</h1>
+    <p class="sub">Zero-build test client exercising HttpOnly auth cookies, double-submit <code>X-CSRF-Token</code>, and Google OIDC.</p>
+
+    <div class="card">
+      <div class="row">
+        <input id="email" type="email" placeholder="email@example.com" autocomplete="username" />
+        <input id="password" type="password" placeholder="Password (min 12 chars)" autocomplete="current-password" />
+        <input id="displayName" type="text" placeholder="Display Name (for register)" />
+      </div>
+      <div class="row">
+        <button id="btn-register" type="button">Register</button>
+        <button id="btn-login" type="button">Login</button>
+        <a class="btn secondary" href="/api/v1/auth/oidc/google">Continue with Google</a>
+      </div>
+      <div class="row">
+        <button id="btn-csrf" class="secondary" type="button">GET /csrf-token</button>
+        <button id="btn-refresh" class="secondary" type="button">Refresh</button>
+        <button id="btn-me" class="secondary" type="button">GET /users/me</button>
+        <button id="btn-sessions" class="secondary" type="button">GET /sessions</button>
+        <button id="btn-logout" type="button">Logout</button>
+      </div>
+      <div class="meta">CSRF cookie detected: <strong id="csrf-state">none</strong></div>
+    </div>
+
+    <pre id="output">Ready. Start the API and use the controls above.</pre>
+
+    <script>
+      const API = '/api/v1';
+      const output = document.getElementById('output');
+      const csrfState = document.getElementById('csrf-state');
+
+      function readCookie(name) {
+        const prefix = `${name}=`;
+        const hit = document.cookie.split(';').map((c) => c.trim()).find((c) => c.startsWith(prefix));
+        return hit ? decodeURIComponent(hit.slice(prefix.length)) : '';
+      }
+
+      function refreshCsrfLabel() {
+        const token = readCookie('csrf_token');
+        csrfState.textContent = token ? `${token.slice(0, 8)}... (${token.length} chars)` : 'none';
+      }
+
+      function show(label, status, headers, body) {
+        refreshCsrfLabel();
+        const rl = headers.get('x-ratelimit-remaining');
+        const reqId = headers.get('x-request-id');
+        const meta = [`${label} -> HTTP ${status}`];
+        if (reqId) meta.push(`requestId=${reqId}`);
+        if (rl !== null) meta.push(`rateLimitRemaining=${rl}`);
+        const payload = typeof body === 'string' ? body : JSON.stringify(body, null, 2);
+        output.textContent = `${meta.join(' | ')}\n\n${payload}`;
+      }
+
+      async function callApi(method, path, jsonBody) {
+        const headers = {};
+        const csrfToken = readCookie('csrf_token');
+        if (csrfToken && method !== 'GET') headers['X-CSRF-Token'] = csrfToken;
+        if (jsonBody !== undefined) headers['Content-Type'] = 'application/json';
+
+        const res = await fetch(`${API}${path}`, {
+          method,
+          credentials: 'include',
+          headers,
+          body: jsonBody !== undefined ? JSON.stringify(jsonBody) : undefined,
+        });
+        const text = await res.text();
+        let parsed = text || '(empty response)';
+        try { if (text) parsed = JSON.parse(text); } catch { /* leave raw text */ }
+        show(`${method} ${path}`, res.status, res.headers, parsed);
+      }
+
+      function formValues() {
+        return {
+          email: document.getElementById('email').value.trim(),
+          password: document.getElementById('password').value,
+          displayName: document.getElementById('displayName').value.trim() || 'Demo User',
+        };
+      }
+
+      document.getElementById('btn-register').addEventListener('click', () => callApi('POST', '/auth/register', formValues()));
+      document.getElementById('btn-login').addEventListener('click', () => {
+        const { email, password } = formValues();
+        return callApi('POST', '/auth/login', { email, password });
+      });
+      document.getElementById('btn-csrf').addEventListener('click', () => callApi('GET', '/auth/csrf-token'));
+      document.getElementById('btn-refresh').addEventListener('click', () => callApi('POST', '/auth/refresh'));
+      document.getElementById('btn-me').addEventListener('click', () => callApi('GET', '/users/me'));
+      document.getElementById('btn-sessions').addEventListener('click', () => callApi('GET', '/sessions'));
+      document.getElementById('btn-logout').addEventListener('click', () => callApi('POST', '/auth/logout'));
+      refreshCsrfLabel();
+    </script>
+  </body>
+</html>
