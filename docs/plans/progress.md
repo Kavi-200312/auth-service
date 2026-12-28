@@ -3,14 +3,14 @@
 Track completion phase-by-phase. Only check off an item after its verification command passes.
 
 ## Phase 1 — Foundation, Infra & Schema
-- [ ] Initialize NestJS (Express) + strict TypeScript project & `package.json` scripts
-- [ ] Add `docker-compose.yml` (`postgres:16-alpine`, `redis:7-alpine`, `axllent/mailpit`) and `.env.example`
-- [ ] Implement Zod env schema & typed `ConfigService`
-- [ ] Author `prisma/schema.prisma` (13 tables), initial migration, and idempotent `prisma/seed.ts` (`scopes`, `user`/`manager`/`admin`)
-- [ ] Configure `nestjs-pino` with secret redaction and `X-Request-Id`
-- [ ] Implement centralized `*.constants.ts`, `AppException`, and `GlobalExceptionFilter`
-- [ ] Implement `PrismaModule`, `RedisModule`, and `/health/live` + `/health/ready`
-- [ ] Configure Jest + `@swc/jest` and pass smoke + health tests
+- [x] Initialize NestJS (Express) + strict TypeScript project & `package.json` scripts
+- [x] Add `docker-compose.yml` (`postgres:16-alpine`, `redis:7-alpine`, `axllent/mailpit`) and `.env.example`
+- [x] Implement Zod env schema & typed `ConfigService`
+- [x] Author `prisma/schema.prisma` (13 tables), initial migration, and idempotent `prisma/seed.ts` (`scopes`, `user`/`manager`/`admin`)
+- [x] Configure `nestjs-pino` with secret redaction and `X-Request-Id`
+- [x] Implement centralized `*.constants.ts`, `AppException`, and `GlobalExceptionFilter`
+- [x] Implement `PrismaModule`, `RedisModule`, and `/health/live` + `/health/ready`
+- [x] Configure Jest + `@swc/jest` and pass smoke + health tests
 
 ## Phase 2 — Core Auth, Tokens & Sessions
 - [ ] Implement `PasswordService` (`Argon2id`)
