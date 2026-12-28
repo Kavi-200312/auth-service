@@ -1,0 +1,11 @@
+export const USERS_FIELD_LIMITS = {
+  DISPLAY_NAME_MIN: 1,
+  DISPLAY_NAME_MAX: 120,
+  PASSWORD_MIN: 8,
+  PASSWORD_MAX: 128,
+} as const;
+
+export const USERS_PAGINATION = {
+  DEFAULT_LIMIT: 20,
+  MAX_LIMIT: 100,
+} as const;
