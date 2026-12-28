@@ -1,6 +1,7 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { randomBytes } from 'crypto';
+import { AUDIT_ACTIONS } from '../../common/constants/audit.constants';
 import {
   TOKEN_BYTES,
   USER_STATUS,
@@ -10,6 +11,7 @@ import { ERROR_CODES } from '../../common/constants/error.constants';
 import { AppException } from '../../common/errors/app.exception';
 import { AppConfigService } from '../../config/config.service';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
 import { GoogleOidcProvider } from './google-oidc.provider';
 import { OidcTransactionStore } from './oidc-transaction.store';
 import { OIDC_SESSION_ISSUER } from './oidc.constants';
@@ -37,6 +39,7 @@ export class OidcService {
     private readonly googleProvider: GoogleOidcProvider,
     private readonly config: AppConfigService,
     @Optional() @Inject(OIDC_SESSION_ISSUER) private readonly sessionIssuer?: OidcSessionIssuer,
+    @Optional() private readonly auditService?: AuditService,
   ) {}
 
   async startGoogleFlow(): Promise<OidcStartResult> {
@@ -89,13 +92,32 @@ export class OidcService {
       this.resolveOrLinkIdentity(tx, identity),
     );
 
-    // Step 5: Issue auth session cookies outside the DB transaction
+    // Step 5: Issue auth session cookies and emit audit events strictly outside the DB transaction
     const issuer = this.requireSessionIssuer();
     const session = await issuer.issueSessionCookies(
       outcome.userId,
       input.ipAddress,
       input.userAgent,
     );
+
+    if (outcome.linked) {
+      await this.auditService?.record({
+        actorId: outcome.userId,
+        targetId: outcome.userId,
+        action: AUDIT_ACTIONS.OAUTH_LINKED,
+        ipAddress: input.ipAddress,
+        userAgent: input.userAgent,
+        metadata: { provider: identity.provider, created: outcome.created },
+      });
+    }
+    await this.auditService?.record({
+      actorId: outcome.userId,
+      targetId: outcome.userId,
+      action: AUDIT_ACTIONS.OAUTH_LOGIN_SUCCESS,
+      ipAddress: input.ipAddress,
+      userAgent: input.userAgent,
+      metadata: { provider: identity.provider },
+    });
 
     return {
       redirectUrl: this.config.oidcSuccessRedirectUrl ?? this.config.appBaseUrl,
@@ -112,6 +134,12 @@ export class OidcService {
     await this.prisma.runInTransaction((tx) =>
       this.repository.unlinkAccount(tx, userId, provider),
     );
+    await this.auditService?.record({
+      actorId: userId,
+      targetId: userId,
+      action: AUDIT_ACTIONS.OAUTH_UNLINKED,
+      metadata: { provider },
+    });
   }
 
   private async resolveOrLinkIdentity(
@@ -130,11 +158,12 @@ export class OidcService {
       return { userId: existingLink.user.id, created: false, linked: false };
     }
 
-    const existingUser = await this.repository.findUserByEmail(tx, identity.email);
     if (!identity.emailVerified) {
-      // Block unverified claims before account creation or existing-email linking (pre-hijack defense).
+      // Block unverified claims before email lookup, creation, or linking (pre-hijack & oracle defense).
       throw new AppException(ERROR_CODES.ERR_OIDC_EMAIL_UNVERIFIED);
     }
+
+    const existingUser = await this.repository.findUserByEmail(tx, identity.email);
 
     if (existingUser) {
       if (existingUser.status === USER_STATUS.SUSPENDED) {

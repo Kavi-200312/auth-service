@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { AUDIT_ACTIONS } from '../../common/constants/audit.constants';
 import { SESSION_REVOKE_REASON, type SessionRevokeReason } from '../../common/constants/auth.constants';
 import { ERROR_CODES } from '../../common/constants/error.constants';
 import { SCOPE_CODES } from '../../common/constants/rbac.constants';
@@ -6,6 +7,7 @@ import { REDIS_KEYS, REDIS_TTL_SECONDS } from '../../common/constants/redis.cons
 import { AppException } from '../../common/errors/app.exception';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
+import { AuditService } from '../audit/audit.service';
 import { SessionsRepository } from './sessions.repository';
 import type { SessionListItem, SessionScopeFilter } from './sessions.types';
 
@@ -15,6 +17,7 @@ export class SessionsService {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly sessionsRepository: SessionsRepository,
+    @Optional() private readonly auditService?: AuditService,
   ) {}
 
   async listSessions(
@@ -49,7 +52,7 @@ export class SessionsService {
     const now = new Date();
 
     // Step 1-4: Verify existence and scope inside tx, then revoke session + refresh token chain.
-    await this.prisma.runInTransaction(async (tx) => {
+    const targetUserId = await this.prisma.runInTransaction(async (tx) => {
       const session = await this.sessionsRepository.findActiveSessionById(sessionId, tx);
       if (!session) {
         throw new AppException(ERROR_CODES.ERR_NOT_FOUND, `Session(${sessionId}) not found`);
@@ -60,10 +63,17 @@ export class SessionsService {
       }
 
       await this.sessionsRepository.revokeSessionChain(sessionId, reason, now, tx);
+      return session.userId;
     });
 
-    // Step 5: Denylist session ID in Redis outside the DB transaction.
+    // Step 5: Denylist session ID and emit audit strictly outside the DB transaction.
     await this.redis.setEx(REDIS_KEYS.revokedSession(sessionId), REDIS_TTL_SECONDS.REVOKED_SESSION, '1');
+    await this.auditService?.record({
+      actorId,
+      targetId: targetUserId,
+      action: AUDIT_ACTIONS.SESSION_REVOKED,
+      metadata: { sessionId, reason },
+    });
   }
 
   private resolveAllowedUserIds(

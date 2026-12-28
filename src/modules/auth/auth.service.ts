@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { randomUUID } from 'crypto';
+import { AUDIT_ACTIONS } from '../../common/constants/audit.constants';
 import {
   AUTH_TTL_SECONDS,
   SESSION_REVOKE_REASON,
@@ -17,6 +18,7 @@ import { MailerPort } from '../../infrastructure/mailer/mailer.port';
 import { translatePrismaError } from '../../infrastructure/prisma/prisma-error.util';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
+import { AuditService } from '../audit/audit.service';
 import { SessionsRepository } from '../sessions/sessions.repository';
 import { AuthRepository } from './auth.repository';
 import type {
@@ -69,6 +71,7 @@ export class AuthService {
     private readonly passwordService: PasswordService,
     private readonly jwtKeyService: JwtKeyService,
     private readonly tokenService: TokenService,
+    @Optional() private readonly auditService?: AuditService,
   ) {}
 
   getCsrfToken(): CsrfTokenResult {
@@ -112,10 +115,15 @@ export class AuthService {
       throw error;
     }
 
-    // Mail I/O runs strictly outside the database transaction.
+    // Mail and audit I/O run strictly outside the database transaction.
     await this.mailer.send(
       buildVerificationEmail(createdUser.email, createdUser.displayName, this.config.appBaseUrl, rawVerifyToken),
     );
+    await this.auditService?.record({
+      actorId: createdUser.id,
+      targetId: createdUser.id,
+      action: AUDIT_ACTIONS.USER_REGISTERED,
+    });
 
     return { message: 'Verification email sent', userId: createdUser.id };
   }
@@ -124,7 +132,7 @@ export class AuthService {
     const tokenHash = this.tokenService.hashOpaqueToken(dto.token);
     const now = new Date();
 
-    await this.prisma.runInTransaction(async (tx) => {
+    const userId = await this.prisma.runInTransaction(async (tx) => {
       const tokenRow = await this.authRepository.findVerificationTokenByHash(
         tokenHash,
         VERIFICATION_TOKEN_TYPE.EMAIL_VERIFY,
@@ -138,6 +146,13 @@ export class AuthService {
         throw new AppException(ERROR_CODES.ERR_INVALID_TOKEN);
       }
       await this.authRepository.markEmailVerified(tokenRow.userId, now, tx);
+      return tokenRow.userId;
+    });
+
+    await this.auditService?.record({
+      actorId: userId,
+      targetId: userId,
+      action: AUDIT_ACTIONS.EMAIL_VERIFIED,
     });
 
     return { verified: true };
@@ -176,6 +191,11 @@ export class AuthService {
     await this.mailer.send(
       buildPasswordResetEmail(user.email, user.displayName, this.config.appBaseUrl, rawResetToken),
     );
+    await this.auditService?.record({
+      actorId: user.id,
+      targetId: user.id,
+      action: AUDIT_ACTIONS.PASSWORD_RESET_REQUESTED,
+    });
 
     return { message: FORGOT_PASSWORD_MESSAGE };
   }
@@ -220,12 +240,17 @@ export class AuthService {
       return tokenRow.userId;
     });
 
-    // Denylist pre-reset access JWTs in Redis outside the DB transaction.
+    // Denylist pre-reset access JWTs and audit strictly outside the DB transaction.
     await this.redis.setEx(
       REDIS_KEYS.revokedUser(userId),
       REDIS_TTL_SECONDS.REVOKED_USER,
       String(Math.floor(now.getTime() / 1000)),
     );
+    await this.auditService?.record({
+      actorId: userId,
+      targetId: userId,
+      action: AUDIT_ACTIONS.PASSWORD_RESET_COMPLETED,
+    });
 
     return { reset: true };
   }
@@ -239,13 +264,38 @@ export class AuthService {
     const passwordMatches = await this.passwordService.verify(hashToVerify, dto.password);
 
     if (!user || !user.passwordHash || !passwordMatches) {
+      await this.auditService?.record({
+        actorId: user?.id ?? null,
+        targetId: user?.id ?? null,
+        action: AUDIT_ACTIONS.LOGIN_FAILED,
+        ipAddress: context.ipAddress,
+        userAgent: context.userAgent,
+        metadata: { reason: 'invalid_credentials' },
+      });
       throw new AppException(ERROR_CODES.ERR_INVALID_CREDENTIALS);
     }
     if (user.status !== USER_STATUS.ACTIVE) {
+      await this.auditService?.record({
+        actorId: user.id,
+        targetId: user.id,
+        action: AUDIT_ACTIONS.LOGIN_FAILED,
+        ipAddress: context.ipAddress,
+        userAgent: context.userAgent,
+        metadata: { reason: 'account_suspended' },
+      });
       throw new AppException(ERROR_CODES.ERR_ACCOUNT_SUSPENDED);
     }
 
-    return this.createSessionForUser(user.id, context.ipAddress, context.userAgent);
+    const session = await this.createSessionForUser(user.id, context.ipAddress, context.userAgent);
+    await this.auditService?.record({
+      actorId: session.user.id,
+      targetId: session.user.id,
+      action: AUDIT_ACTIONS.LOGIN_SUCCESS,
+      ipAddress: context.ipAddress,
+      userAgent: context.userAgent,
+      metadata: { sessionId: session.sessionId },
+    });
+    return session;
   }
 
   async createSessionForUser(
@@ -313,6 +363,12 @@ export class AuthService {
         REDIS_TTL_SECONDS.REVOKED_SESSION,
         '1',
       );
+      await this.auditService?.record({
+        actorId: outcome.userId,
+        targetId: outcome.userId,
+        action: AUDIT_ACTIONS.TOKEN_REUSE_DETECTED,
+        metadata: { sessionId: outcome.sessionId },
+      });
       throw new AppException(ERROR_CODES.ERR_TOKEN_REUSE_DETECTED);
     }
     if (outcome.kind === 'suspended') {
@@ -352,6 +408,12 @@ export class AuthService {
       REDIS_TTL_SECONDS.REVOKED_SESSION,
       '1',
     );
+    await this.auditService?.record({
+      actorId: user.id,
+      targetId: user.id,
+      action: AUDIT_ACTIONS.LOGOUT,
+      metadata: { sessionId: user.sessionId },
+    });
   }
 
   async logoutAll(user: AuthenticatedUser): Promise<void> {
@@ -377,6 +439,11 @@ export class AuthService {
         '1',
       ),
     ]);
+    await this.auditService?.record({
+      actorId: user.id,
+      targetId: user.id,
+      action: AUDIT_ACTIONS.LOGOUT_ALL,
+    });
   }
 
   private async executeRefreshRotationTx(

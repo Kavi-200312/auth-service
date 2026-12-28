@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ACCESS_TOKEN_VERIFIER } from '../../common/guards/jwt-auth.guard';
 import { SessionsModule } from '../sessions/sessions.module';
 import { AuthController } from './auth.controller';
 import { AuthRepository } from './auth.repository';
@@ -17,7 +18,11 @@ import { TokenService } from './services/token.service';
     PasswordService,
     JwtKeyService,
     TokenService,
+    {
+      provide: ACCESS_TOKEN_VERIFIER,
+      useExisting: JwtKeyService,
+    },
   ],
-  exports: [AuthService, JwtKeyService, PasswordService, TokenService],
+  exports: [AuthService, JwtKeyService, PasswordService, TokenService, ACCESS_TOKEN_VERIFIER],
 })
 export class AuthModule {}

@@ -1,10 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { AUDIT_ACTIONS } from '../../common/constants/audit.constants';
 import { ERROR_CODES } from '../../common/constants/error.constants';
 import { PERMISSION_EFFECT } from '../../common/constants/rbac.constants';
 import { REDIS_KEYS, REDIS_TTL_SECONDS } from '../../common/constants/redis.constants';
 import { AppException } from '../../common/errors/app.exception';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
+import { AuditService } from '../audit/audit.service';
 import type { CreateRoleDto } from './dto/create-role.dto';
 import type { CreateScopeDto } from './dto/create-scope.dto';
 import type { CreateTeamDto } from './dto/create-team.dto';
@@ -92,6 +94,7 @@ export class RbacService {
     private readonly redis: RedisService,
     private readonly rbacRepository: RbacRepository,
     private readonly scopeEvaluatorRegistry: ScopeEvaluatorRegistry,
+    @Optional() private readonly auditService?: AuditService,
   ) {}
 
   async getEffectivePermissions(userId: string): Promise<RbacEffectivePermissionMap> {
@@ -149,11 +152,16 @@ export class RbacService {
   }
 
   async createScope(dto: CreateScopeDto): Promise<ScopeView> {
-    return this.rbacRepository.createScope({
+    const scope = await this.rbacRepository.createScope({
       code: dto.code,
       rank: dto.rank,
       description: dto.description,
     });
+    await this.auditService?.record({
+      action: AUDIT_ACTIONS.SCOPE_CREATED,
+      metadata: { code: scope.code, rank: scope.rank },
+    });
+    return scope;
   }
 
   async listRoles(): Promise<RoleWithGrantsView[]> {
@@ -184,10 +192,15 @@ export class RbacService {
       return this.rbacRepository.findRoleWithGrantsById(roleId, tx);
     });
 
-    // Step 5: Return created role (new role has zero assigned users to invalidate)
+    // Step 5: Emit audit outside tx and return created role
     if (!role) {
       throw new AppException(ERROR_CODES.ERR_INTERNAL);
     }
+    await this.auditService?.record({
+      targetId: role.id,
+      action: AUDIT_ACTIONS.ROLE_CREATED,
+      metadata: { name: role.name },
+    });
     return role;
   }
 
@@ -224,8 +237,13 @@ export class RbacService {
       throw new AppException(ERROR_CODES.ERR_NOT_FOUND, `Role(${roleId}) not found`);
     }
 
-    // Step 5: Invalidate Redis cache strictly outside the DB transaction
+    // Step 5: Invalidate Redis cache and emit audit strictly outside the DB transaction
     await this.invalidateUsersCache(affectedUserIds);
+    await this.auditService?.record({
+      targetId: roleId,
+      action: AUDIT_ACTIONS.ROLE_PERMISSIONS_UPDATED,
+      metadata: { invalidatedUsers: affectedUserIds.length },
+    });
 
     return { role, invalidatedUsers: affectedUserIds.length };
   }
@@ -255,8 +273,14 @@ export class RbacService {
       await this.rbacRepository.replaceUserRoles(userId, uniqueRoleIds, assignedBy, tx);
     });
 
-    // Step 5: Invalidate user's effective permission cache strictly outside tx
+    // Step 5: Invalidate user's effective permission cache and emit audit strictly outside tx
     await this.invalidateUserCache(userId);
+    await this.auditService?.record({
+      actorId: assignedBy,
+      targetId: userId,
+      action: AUDIT_ACTIONS.USER_ROLES_UPDATED,
+      metadata: { roleCount: uniqueRoleIds.length },
+    });
 
     return { userId, roleIds: uniqueRoleIds };
   }
@@ -266,10 +290,16 @@ export class RbacService {
   }
 
   async createTeam(dto: CreateTeamDto): Promise<TeamView> {
-    return this.rbacRepository.createTeam({
+    const team = await this.rbacRepository.createTeam({
       name: dto.name,
       description: dto.description,
     });
+    await this.auditService?.record({
+      targetId: team.id,
+      action: AUDIT_ACTIONS.TEAM_CREATED,
+      metadata: { name: team.name },
+    });
+    return team;
   }
 
   async setTeamMembers(teamId: string, dto: SetTeamMembersDto): Promise<SetTeamMembersResult> {
@@ -293,7 +323,12 @@ export class RbacService {
       await this.rbacRepository.replaceTeamMembers(teamId, uniqueUserIds, tx);
     });
 
-    // Step 5: Team membership is queried live (not cached in rbac:effective:*)
+    // Step 5: Team membership is queried live (not cached in rbac:effective:*); emit audit outside tx
+    await this.auditService?.record({
+      targetId: teamId,
+      action: AUDIT_ACTIONS.TEAM_MEMBERS_UPDATED,
+      metadata: { memberCount: uniqueUserIds.length },
+    });
     return { teamId, userIds: uniqueUserIds };
   }
 

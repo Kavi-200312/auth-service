@@ -10,6 +10,7 @@ import { AppException } from '../../common/errors/app.exception';
 import { translatePrismaError } from '../../infrastructure/prisma/prisma-error.util';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import type {
+  LockedOidcUserRow,
   OidcIdentity,
   OidcLinkedAccountView,
   OidcOauthAccountWithUser,
@@ -155,10 +156,11 @@ export class OidcRepository {
     userId: string,
     provider: OAuthProvider,
   ): Promise<void> {
-    const user = await tx.user.findUnique({
-      where: { id: userId },
-      select: { id: true, passwordHash: true },
-    });
+    // Lock the user row to serialize concurrent dual-provider unlink attempts on passwordless accounts.
+    const lockedUsers = await tx.$queryRaw<readonly LockedOidcUserRow[]>`
+      SELECT id, password_hash FROM users WHERE id = ${userId}::uuid FOR UPDATE
+    `;
+    const user = lockedUsers[0];
     if (!user) {
       throw new AppException(ERROR_CODES.ERR_NOT_FOUND, 'User not found');
     }
@@ -172,7 +174,7 @@ export class OidcRepository {
       throw new AppException(ERROR_CODES.ERR_NOT_FOUND, 'Linked account not found');
     }
 
-    if (user.passwordHash === null && accounts.length <= 1) {
+    if (user.password_hash === null && accounts.length <= 1) {
       throw new AppException(ERROR_CODES.ERR_LAST_AUTH_METHOD);
     }
 

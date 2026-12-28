@@ -4,6 +4,8 @@ import type { SessionRevokeReason } from '../../common/constants/auth.constants'
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import type { CreateSessionInput, SessionRow } from './sessions.types';
 
+const MAX_ACTIVE_SESSIONS_LIMIT = 200;
+
 const SESSION_SELECT = {
   id: true,
   userId: true,
@@ -51,6 +53,7 @@ export class SessionsRepository {
       },
       select: SESSION_SELECT,
       orderBy: { lastUsedAt: 'desc' },
+      take: MAX_ACTIVE_SESSIONS_LIMIT,
     });
   }
 

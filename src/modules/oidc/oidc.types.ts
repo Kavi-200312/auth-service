@@ -101,3 +101,8 @@ export interface OidcUserSummary {
   readonly status: string;
   readonly emailVerifiedAt: Date | null;
 }
+
+export interface LockedOidcUserRow {
+  readonly id: string;
+  readonly password_hash: string | null;
+}

@@ -537,9 +537,7 @@ describe('Phase 4 Google OIDC module', () => {
 
     it('unlinkAccount throws 400 ERR_LAST_AUTH_METHOD when passwordHash is null and providerCount <= 1', async () => {
       const txMock = {
-        user: {
-          findUnique: jest.fn().mockResolvedValue({ id: TEST_USER_ID, passwordHash: null }),
-        },
+        $queryRaw: jest.fn().mockResolvedValue([{ id: TEST_USER_ID, password_hash: null }]),
         oauthAccount: {
           findMany: jest
             .fn()
@@ -561,11 +559,9 @@ describe('Phase 4 Google OIDC module', () => {
 
     it('unlinkAccount deletes provider when user has a passwordHash', async () => {
       const txMock = {
-        user: {
-          findUnique: jest
-            .fn()
-            .mockResolvedValue({ id: TEST_USER_ID, passwordHash: '$argon2id$hash' }),
-        },
+        $queryRaw: jest
+          .fn()
+          .mockResolvedValue([{ id: TEST_USER_ID, password_hash: '$argon2id$hash' }]),
         oauthAccount: {
           findMany: jest
             .fn()

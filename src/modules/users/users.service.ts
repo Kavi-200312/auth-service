@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import * as argon2 from 'argon2';
+import { AUDIT_ACTIONS } from '../../common/constants/audit.constants';
 import {
   ARGON2_OPTIONS,
   SESSION_REVOKE_REASON,
@@ -11,6 +12,7 @@ import { AppException } from '../../common/errors/app.exception';
 import type { AuthenticatedUser, EffectivePermissionMap } from '../../common/types/auth.types';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
+import { AuditService } from '../audit/audit.service';
 import { RbacService } from '../rbac/rbac.service';
 import { ScopeEvaluatorRegistry } from '../rbac/scope-evaluator.registry';
 import type { ChangePasswordDto } from './dto/change-password.dto';
@@ -43,6 +45,7 @@ export class UsersService {
     private readonly usersRepository: UsersRepository,
     private readonly rbacService: RbacService,
     private readonly scopeEvaluatorRegistry: ScopeEvaluatorRegistry,
+    @Optional() private readonly auditService?: AuditService,
   ) {}
 
   async getMe(userId: string): Promise<UserMeResponse> {
@@ -121,6 +124,12 @@ export class UsersService {
         throw new AppException(ERROR_CODES.ERR_SERVICE_UNAVAILABLE);
       }
     }
+    await this.auditService?.record({
+      actorId: user.id,
+      targetId: user.id,
+      action: AUDIT_ACTIONS.PASSWORD_CHANGED,
+      metadata: { revokedOtherSessions: revokedSessionIds.length },
+    });
   }
 
   async listUsers(
@@ -173,7 +182,7 @@ export class UsersService {
       return result;
     });
 
-    // Step 5: Immediately revoke unexpired JWTs via Redis marker outside tx
+    // Step 5: Immediately revoke unexpired JWTs via Redis marker and emit audit outside tx
     if (isSuspending) {
       const revokedEpochSeconds = Math.floor(now.getTime() / 1000).toString();
       await this.redis.setEx(
@@ -182,6 +191,11 @@ export class UsersService {
         revokedEpochSeconds,
       );
     }
+    await this.auditService?.record({
+      targetId: targetUserId,
+      action: AUDIT_ACTIONS.USER_STATUS_CHANGED,
+      metadata: { status: dto.status },
+    });
 
     return updated;
   }
