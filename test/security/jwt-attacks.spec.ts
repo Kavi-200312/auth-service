@@ -265,6 +265,55 @@ describe('Security: JWT attacks and revocation checks', () => {
 
     expect(res.body.error.code).toBe(ERROR_CODES.ERR_SERVICE_UNAVAILABLE);
   });
+
+  it('enforces tv:<n> revocation without locking out same-second tokens issued at the new version', async () => {
+    const oldVersionToken = await activeKeyService.signAccessToken({
+      sub: 'user-tv',
+      sid: 'sid-old',
+      jti: 'jti-old',
+      roles: ['user'],
+      tv: 1,
+    });
+    const newVersionToken = await activeKeyService.signAccessToken({
+      sub: 'user-tv',
+      sid: 'sid-new',
+      jti: 'jti-new',
+      roles: ['user'],
+      tv: 2,
+    });
+
+    redisStore.set(REDIS_KEYS.revokedUser('user-tv'), 'tv:2');
+
+    const oldRes = await request(app.getHttpServer())
+      .get('/probe/protected')
+      .set(HEADER_NAMES.AUTHORIZATION, `Bearer ${oldVersionToken}`)
+      .expect(401);
+    expect(oldRes.body.error.code).toBe(ERROR_CODES.ERR_SESSION_REVOKED);
+
+    const newRes = await request(app.getHttpServer())
+      .get('/probe/protected')
+      .set(HEADER_NAMES.AUTHORIZATION, `Bearer ${newVersionToken}`)
+      .expect(200);
+    expect(newRes.body.tokenVersion).toBe(2);
+  });
+
+  it('rejects malformed Authorization header without falling back to a valid access_token cookie', async () => {
+    const validCookieToken = await activeKeyService.signAccessToken({
+      sub: 'user-cookie',
+      sid: 'sid-cookie',
+      jti: 'jti-cookie',
+      roles: ['user'],
+      tv: 1,
+    });
+
+    const res = await request(app.getHttpServer())
+      .get('/probe/protected')
+      .set(HEADER_NAMES.AUTHORIZATION, 'Basic dXNlcjpwYXNz')
+      .set('Cookie', `${COOKIE_NAMES.ACCESS_TOKEN}=${validCookieToken}`)
+      .expect(401);
+
+    expect(res.body.error.code).toBe(ERROR_CODES.ERR_UNAUTHORIZED);
+  });
 });
 
 function generateKeyObj(privatePem: string): KeyObject {

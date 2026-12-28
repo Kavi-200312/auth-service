@@ -3,6 +3,7 @@ import type { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import {
   HEADER_NAMES,
+  METADATA_KEYS,
   RATE_LIMIT_TIERS,
 } from '../../src/common/constants/auth.constants';
 import { ERROR_CODES } from '../../src/common/constants/error.constants';
@@ -114,7 +115,11 @@ describe('RateLimitGuard', () => {
       ipLimit: RATE_LIMIT_TIERS.LOGIN.ipLimit,
       windowSeconds: RATE_LIMIT_TIERS.LOGIN.windowSeconds,
     };
-    const reflector = { getAllAndOverride: jest.fn().mockReturnValue(loginConfig) } as unknown as Reflector;
+    const reflector = {
+      getAllAndOverride: jest.fn((key: string) =>
+        key === METADATA_KEYS.RATE_LIMIT ? loginConfig : undefined,
+      ),
+    } as unknown as Reflector;
     const { redisService } = createInMemoryRedisMock();
     const guard = new RateLimitGuard(reflector, redisService);
 
@@ -141,7 +146,11 @@ describe('RateLimitGuard', () => {
       ipLimit: 20,
       windowSeconds: 60,
     };
-    const reflector = { getAllAndOverride: jest.fn().mockReturnValue(loginConfig) } as unknown as Reflector;
+    const reflector = {
+      getAllAndOverride: jest.fn((key: string) =>
+        key === METADATA_KEYS.RATE_LIMIT ? loginConfig : undefined,
+      ),
+    } as unknown as Reflector;
     const { redisService, evalsha } = createInMemoryRedisMock();
     const guard = new RateLimitGuard(reflector, redisService);
 
@@ -173,7 +182,11 @@ describe('RateLimitGuard', () => {
       ipLimit: 1,
       windowSeconds: 60,
     };
-    const reflector = { getAllAndOverride: jest.fn().mockReturnValue(loginConfig) } as unknown as Reflector;
+    const reflector = {
+      getAllAndOverride: jest.fn((key: string) =>
+        key === METADATA_KEYS.RATE_LIMIT ? loginConfig : undefined,
+      ),
+    } as unknown as Reflector;
     const { redisService, evalsha } = createInMemoryRedisMock();
     const guard = new RateLimitGuard(reflector, redisService);
 
@@ -227,5 +240,22 @@ describe('RateLimitGuard', () => {
       expect((err as AppException).getStatus()).toBe(503);
     }
     expect(evalFn).not.toHaveBeenCalled();
+  });
+
+  it('bypasses Redis completely when @SkipRateLimit() metadata is set (protects health probes)', async () => {
+    const reflector = {
+      getAllAndOverride: jest.fn((key: string) =>
+        key === METADATA_KEYS.SKIP_RATE_LIMIT ? true : undefined,
+      ),
+    } as unknown as Reflector;
+    const evalsha = jest.fn().mockRejectedValue(new Error('ECONNREFUSED'));
+    const redisService = {
+      getClient: () => ({ evalsha }),
+    } as unknown as RedisService;
+    const guard = new RateLimitGuard(reflector, redisService);
+    const { context } = createContext();
+
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(evalsha).not.toHaveBeenCalled();
   });
 });

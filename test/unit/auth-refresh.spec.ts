@@ -61,14 +61,16 @@ describe('AuthService.rotateRefreshToken & cookie.helper', () => {
       consumeVerificationToken: jest.fn<Promise<boolean>, [string, Date, Prisma.TransactionClient]>(),
       markEmailVerified: jest.fn(async () => undefined),
       invalidateUserVerificationTokens: jest.fn(async () => undefined),
-      updatePasswordAndBumpTokenVersion: jest.fn(async () => undefined),
+      updatePasswordAndBumpTokenVersion: jest.fn(async () => 4),
     };
     const sessionsRepo = {
       revokeSessionChain: jest.fn(async () => {
         events.push('db:revokeSessionChain');
       }),
       revokeAllUserSessions: jest.fn(async () => 0),
-      touchSession: jest.fn(async () => undefined),
+      touchSession: jest.fn<Promise<void>, [string, Date, Date, Prisma.TransactionClient]>(
+        async () => undefined,
+      ),
     };
     const jwtKeyService = {
       signAccessToken: jest.fn(async () => 'signed-access-jwt'),
@@ -138,8 +140,12 @@ describe('AuthService.rotateRefreshToken & cookie.helper', () => {
     expect(h.sessionsRepo.touchSession).toHaveBeenCalledWith(
       'session-uuid-1',
       expect.any(Date),
+      expect.any(Date),
       fakeTx,
     );
+    const touchedCall = h.sessionsRepo.touchSession.mock.calls[0];
+    expect(touchedCall).toBeDefined();
+    expect(touchedCall![2].getTime()).toBeGreaterThan(touchedCall![1].getTime());
     expect(h.redis.setEx).not.toHaveBeenCalled();
   });
 
@@ -323,5 +329,27 @@ describe('AuthService.rotateRefreshToken & cookie.helper', () => {
     expect(h.authRepo.updatePasswordAndBumpTokenVersion).not.toHaveBeenCalled();
     expect(h.sessionsRepo.revokeAllUserSessions).not.toHaveBeenCalled();
     expect(h.redis.setEx).not.toHaveBeenCalled();
+  });
+
+  it('writes tv:<tokenVersion> to Redis on resetPassword outside the DB transaction', async () => {
+    const h = createHarness();
+    h.authRepo.findVerificationTokenByHash.mockResolvedValue({
+      id: 'reset-tok-ok',
+      userId: activeUser.id,
+      expiresAt: new Date(Date.now() + 60_000),
+      usedAt: null,
+    });
+    h.authRepo.consumeVerificationToken.mockResolvedValue(true);
+    h.authRepo.updatePasswordAndBumpTokenVersion.mockResolvedValue(4);
+
+    await expect(
+      h.service.resetPassword({ token: 'raw-reset-token', newPassword: 'NewPassword123!' }),
+    ).resolves.toEqual({ reset: true });
+
+    expect(h.redis.setEx).toHaveBeenCalledWith(
+      REDIS_KEYS.revokedUser(activeUser.id),
+      REDIS_TTL_SECONDS.REVOKED_USER,
+      'tv:4',
+    );
   });
 });
