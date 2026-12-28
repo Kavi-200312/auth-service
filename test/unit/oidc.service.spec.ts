@@ -20,7 +20,8 @@ import type { AuthenticatedUser, RequestWithUser } from '../../src/common/types/
 import { AppConfigService } from '../../src/config/config.service';
 import { PrismaService } from '../../src/infrastructure/prisma/prisma.service';
 import { RedisService } from '../../src/infrastructure/redis/redis.service';
-import { GoogleOidcProvider } from '../../src/modules/oidc/google-oidc.provider';
+import { OAuthProviderRegistry } from '../../src/modules/oidc/providers/oauth-provider.registry';
+import type { BaseOAuthProvider } from '../../src/modules/oidc/providers/base-oauth.provider';
 import { OidcTransactionStore } from '../../src/modules/oidc/oidc-transaction.store';
 import { OIDC_TXN_COOKIE_MAX_AGE_MS } from '../../src/modules/oidc/oidc.constants';
 import { OidcController } from '../../src/modules/oidc/oidc.controller';
@@ -113,11 +114,41 @@ describe('Phase 4 Google OIDC module', () => {
   };
 
   const googleProviderMock = {
+    provider: OAUTH_PROVIDER.GOOGLE,
+    isConfigured: jest.fn(() => true),
     getRedirectUri: jest.fn<string, []>(),
     generatePkceParams: jest.fn(),
     buildAuthorizationUrl: jest.fn(),
     exchangeCode: jest.fn<Promise<OidcIdentity>, [unknown]>(),
   };
+
+  const githubProviderMock = {
+    provider: OAUTH_PROVIDER.GITHUB,
+    isConfigured: jest.fn(() => true),
+    getRedirectUri: jest.fn(() => 'http://localhost:3000/api/v1/auth/oidc/github/callback'),
+    generatePkceParams: jest.fn(() => ({
+      state: 'gh-state-1234567890abcdef',
+      nonce: 'gh-nonce-1234567890abcdef',
+      codeVerifier: 'gh-verifier-1234567890abcdef',
+      codeChallenge: 'gh-challenge-S256-value',
+    })),
+    buildAuthorizationUrl: jest.fn(
+      async (params: { state: string; codeChallenge: string; redirectUri: string }) => {
+        const url = new URL('https://github.com/login/oauth/authorize');
+        url.searchParams.set('redirect_uri', params.redirectUri);
+        url.searchParams.set('state', params.state);
+        url.searchParams.set('code_challenge', params.codeChallenge);
+        url.searchParams.set('code_challenge_method', 'S256');
+        return url.toString();
+      },
+    ),
+    exchangeCode: jest.fn<Promise<OidcIdentity>, [unknown]>(),
+  };
+
+  const providerRegistry = new OAuthProviderRegistry([
+    googleProviderMock as unknown as BaseOAuthProvider,
+    githubProviderMock as unknown as BaseOAuthProvider,
+  ]);
 
   const sessionIssuerMock: OidcSessionIssuer = {
     issueSessionCookies: jest.fn<
@@ -145,7 +176,7 @@ describe('Phase 4 Google OIDC module', () => {
         { provide: PrismaService, useValue: prismaMock },
         { provide: OidcRepository, useValue: repositoryMock },
         { provide: RedisService, useValue: fakeRedis.service },
-        { provide: GoogleOidcProvider, useValue: googleProviderMock },
+        { provide: OAuthProviderRegistry, useValue: providerRegistry },
         { provide: AppConfigService, useValue: configMock },
         { provide: OIDC_SESSION_ISSUER, useValue: sessionIssuerMock },
         { provide: APP_PIPE, useClass: ZodValidationPipe },
@@ -234,11 +265,13 @@ describe('Phase 4 Google OIDC module', () => {
       expect(ttl).toBe(300);
 
       const stored = JSON.parse(serialized) as {
+        provider: string;
         nonce: string;
         codeVerifier: string;
         txnHash: string;
         createdAt: number;
       };
+      expect(stored.provider).toBe(OAUTH_PROVIDER.GOOGLE);
       expect(stored.nonce).toBe('nonce-1234567890abcdef');
       expect(stored.codeVerifier).toBe('verifier-1234567890abcdef');
       expect(stored.txnHash).toBe(createHash('sha256').update(rawTxn!, 'utf8').digest('hex'));
@@ -365,7 +398,7 @@ describe('Phase 4 Google OIDC module', () => {
     });
 
     it('rejects existing email with emailVerified: false using 409 ERR_OIDC_EMAIL_UNVERIFIED', async () => {
-      const { state, txnToken } = await oidcService.startGoogleFlow();
+      const { state, txnToken } = await oidcService.startFlow(OAUTH_PROVIDER.GOOGLE);
       googleProviderMock.exchangeCode.mockResolvedValue({
         provider: OAUTH_PROVIDER.GOOGLE,
         providerUserId: 'google-sub-unverified',
@@ -381,7 +414,7 @@ describe('Phase 4 Google OIDC module', () => {
       });
 
       await expect(
-        oidcService.handleGoogleCallback({
+        oidcService.handleCallback(OAUTH_PROVIDER.GOOGLE, {
           code: 'auth-code',
           state,
           txnCookie: txnToken,
@@ -395,7 +428,7 @@ describe('Phase 4 Google OIDC module', () => {
     });
 
     it('links existing active user when emailVerified is true and issues session', async () => {
-      const { state, txnToken } = await oidcService.startGoogleFlow();
+      const { state, txnToken } = await oidcService.startFlow(OAUTH_PROVIDER.GOOGLE);
       googleProviderMock.exchangeCode.mockResolvedValue({
         provider: OAUTH_PROVIDER.GOOGLE,
         providerUserId: 'google-sub-link',
@@ -410,7 +443,7 @@ describe('Phase 4 Google OIDC module', () => {
         emailVerifiedAt: new Date(),
       });
 
-      const result = await oidcService.handleGoogleCallback({
+      const result = await oidcService.handleCallback(OAUTH_PROVIDER.GOOGLE, {
         code: 'auth-code',
         state,
         txnCookie: txnToken,
@@ -430,7 +463,7 @@ describe('Phase 4 Google OIDC module', () => {
     });
 
     it('rejects suspended user on existing link with 403 ERR_ACCOUNT_SUSPENDED', async () => {
-      const { state, txnToken } = await oidcService.startGoogleFlow();
+      const { state, txnToken } = await oidcService.startFlow(OAUTH_PROVIDER.GOOGLE);
       googleProviderMock.exchangeCode.mockResolvedValue({
         provider: OAUTH_PROVIDER.GOOGLE,
         providerUserId: 'google-sub-suspended',
@@ -448,7 +481,7 @@ describe('Phase 4 Google OIDC module', () => {
       });
 
       await expect(
-        oidcService.handleGoogleCallback({
+        oidcService.handleCallback(OAUTH_PROVIDER.GOOGLE, {
           code: 'auth-code',
           state,
           txnCookie: txnToken,
@@ -465,7 +498,9 @@ describe('Phase 4 Google OIDC module', () => {
     it('rejects corrupted Redis payload with ERR_OIDC_STATE_INVALID', async () => {
       await fakeRedis.setExMock(REDIS_KEYS.oidcState('bad-json'), 300, '{not-json');
 
-      await expect(txnStore.consumeAndVerify('bad-json', 'any-token')).rejects.toMatchObject({
+      await expect(
+        txnStore.consumeAndVerify(OAUTH_PROVIDER.GOOGLE, 'bad-json', 'any-token'),
+      ).rejects.toMatchObject({
         code: ERROR_CODES.ERR_OIDC_STATE_INVALID,
       });
     });
@@ -475,6 +510,7 @@ describe('Phase 4 Google OIDC module', () => {
         REDIS_KEYS.oidcState('expired-ts'),
         300,
         JSON.stringify({
+          provider: OAUTH_PROVIDER.GOOGLE,
           nonce: 'n',
           codeVerifier: 'v',
           txnHash: txnStore.hashTxnToken('t'),
@@ -482,7 +518,19 @@ describe('Phase 4 Google OIDC module', () => {
         }),
       );
 
-      await expect(txnStore.consumeAndVerify('expired-ts', 't')).rejects.toMatchObject({
+      await expect(
+        txnStore.consumeAndVerify(OAUTH_PROVIDER.GOOGLE, 'expired-ts', 't'),
+      ).rejects.toMatchObject({
+        code: ERROR_CODES.ERR_OIDC_STATE_INVALID,
+      });
+    });
+
+    it('rejects cross-provider state replay (google state consumed as github)', async () => {
+      const { state, txnToken } = await oidcService.startFlow(OAUTH_PROVIDER.GOOGLE);
+
+      await expect(
+        txnStore.consumeAndVerify(OAUTH_PROVIDER.GITHUB, state, txnToken),
+      ).rejects.toMatchObject({
         code: ERROR_CODES.ERR_OIDC_STATE_INVALID,
       });
     });
@@ -584,7 +632,20 @@ describe('Phase 4 Google OIDC module', () => {
     });
   });
 
-  describe('Linked accounts endpoints', () => {
+  describe('Linked accounts and provider discovery endpoints', () => {
+    it('GET /api/v1/auth/oidc/providers returns enabled status without colliding with :provider', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/auth/oidc/providers')
+        .expect(200);
+
+      expect(res.body).toEqual({
+        providers: [
+          { provider: OAUTH_PROVIDER.GOOGLE, enabled: true },
+          { provider: OAUTH_PROVIDER.GITHUB, enabled: true },
+        ],
+      });
+    });
+
     it('GET /api/v1/auth/oidc/accounts returns linked providers', async () => {
       const linkedAt = new Date('2026-01-01T00:00:00.000Z');
       repositoryMock.listAccounts.mockResolvedValue([

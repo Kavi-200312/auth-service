@@ -11,7 +11,8 @@ import { GlobalExceptionFilter } from '../../src/common/filters/global-exception
 import { AppConfigService } from '../../src/config/config.service';
 import { PrismaService } from '../../src/infrastructure/prisma/prisma.service';
 import { RedisService } from '../../src/infrastructure/redis/redis.service';
-import { GoogleOidcProvider } from '../../src/modules/oidc/google-oidc.provider';
+import { OAuthProviderRegistry } from '../../src/modules/oidc/providers/oauth-provider.registry';
+import type { BaseOAuthProvider } from '../../src/modules/oidc/providers/base-oauth.provider';
 import { OidcTransactionStore } from '../../src/modules/oidc/oidc-transaction.store';
 import { OIDC_SESSION_ISSUER } from '../../src/modules/oidc/oidc.constants';
 import { OidcController } from '../../src/modules/oidc/oidc.controller';
@@ -49,6 +50,8 @@ describe('Security: OIDC attacks, unverified linking oracle defense, and unlink 
   };
 
   const googleProviderMock = {
+    provider: OAUTH_PROVIDER.GOOGLE,
+    isConfigured: jest.fn(() => true),
     getRedirectUri: jest.fn(() => 'http://localhost:3000/api/v1/auth/oidc/google/callback'),
     generatePkceParams: jest.fn(() => ({
       state: 'sec-state-123456',
@@ -59,6 +62,25 @@ describe('Security: OIDC attacks, unverified linking oracle defense, and unlink 
     buildAuthorizationUrl: jest.fn(async () => 'https://accounts.google.com/o/oauth2/v2/auth'),
     exchangeCode: jest.fn<Promise<OidcIdentity>, [unknown]>(),
   };
+
+  const githubProviderMock = {
+    provider: OAUTH_PROVIDER.GITHUB,
+    isConfigured: jest.fn(() => true),
+    getRedirectUri: jest.fn(() => 'http://localhost:3000/api/v1/auth/oidc/github/callback'),
+    generatePkceParams: jest.fn(() => ({
+      state: 'gh-sec-state-123456',
+      nonce: 'gh-sec-nonce-123456',
+      codeVerifier: 'gh-sec-verifier-123456',
+      codeChallenge: 'gh-sec-challenge-123456',
+    })),
+    buildAuthorizationUrl: jest.fn(async () => 'https://github.com/login/oauth/authorize'),
+    exchangeCode: jest.fn<Promise<OidcIdentity>, [unknown]>(),
+  };
+
+  const providerRegistry = new OAuthProviderRegistry([
+    googleProviderMock as unknown as BaseOAuthProvider,
+    githubProviderMock as unknown as BaseOAuthProvider,
+  ]);
 
   const sessionIssuerMock = {
     issueSessionCookies: jest.fn(async () => ({
@@ -81,7 +103,7 @@ describe('Security: OIDC attacks, unverified linking oracle defense, and unlink 
         { provide: PrismaService, useValue: prismaMock },
         { provide: OidcRepository, useValue: repositoryMock },
         { provide: RedisService, useValue: fakeRedis },
-        { provide: GoogleOidcProvider, useValue: googleProviderMock },
+        { provide: OAuthProviderRegistry, useValue: providerRegistry },
         {
           provide: AppConfigService,
           useValue: {
@@ -114,7 +136,7 @@ describe('Security: OIDC attacks, unverified linking oracle defense, and unlink 
   });
 
   it('rejects replayed, missing, and cookie-mismatched OIDC states with 401 ERR_OIDC_STATE_INVALID', async () => {
-    const { state, txnToken } = await oidcService.startGoogleFlow();
+    const { state, txnToken } = await oidcService.startFlow(OAUTH_PROVIDER.GOOGLE);
 
     const missingRes = await request(app.getHttpServer())
       .get('/api/v1/auth/oidc/google/callback?code=c1')
@@ -137,8 +159,21 @@ describe('Security: OIDC attacks, unverified linking oracle defense, and unlink 
     expect(googleProviderMock.exchangeCode).not.toHaveBeenCalled();
   });
 
+  it('rejects cross-provider state replay (Google state sent to GitHub callback)', async () => {
+    const { state, txnToken } = await oidcService.startFlow(OAUTH_PROVIDER.GOOGLE);
+
+    const crossRes = await request(app.getHttpServer())
+      .get(`/api/v1/auth/oidc/github/callback?code=c1&state=${state}`)
+      .set('Cookie', `${COOKIE_NAMES.OIDC_TXN}=${txnToken}`)
+      .expect(401);
+
+    expect(crossRes.body.error.code).toBe(ERROR_CODES.ERR_OIDC_STATE_INVALID);
+    expect(redisStore.size).toBe(0);
+    expect(githubProviderMock.exchangeCode).not.toHaveBeenCalled();
+  });
+
   it('blocks unverified email BEFORE email lookup to prevent pre-hijack and existence oracle', async () => {
-    const { state, txnToken } = await oidcService.startGoogleFlow();
+    const { state, txnToken } = await oidcService.startFlow(OAUTH_PROVIDER.GOOGLE);
     googleProviderMock.exchangeCode.mockResolvedValue({
       provider: OAUTH_PROVIDER.GOOGLE,
       providerUserId: 'google-unverified',
@@ -149,7 +184,7 @@ describe('Security: OIDC attacks, unverified linking oracle defense, and unlink 
     repositoryMock.findOauthAccountWithUser.mockResolvedValue(null);
 
     await expect(
-      oidcService.handleGoogleCallback({
+      oidcService.handleCallback(OAUTH_PROVIDER.GOOGLE, {
         code: 'code-1',
         state,
         txnCookie: txnToken,

@@ -19,7 +19,7 @@
   </head>
   <body>
     <h1>auth-service — Demo &amp; Cookie/CSRF Harness</h1>
-    <p class="sub">Zero-build test client exercising HttpOnly auth cookies, double-submit <code>X-CSRF-Token</code>, and Google OIDC.</p>
+    <p class="sub">Zero-build test client exercising HttpOnly auth cookies, double-submit <code>X-CSRF-Token</code>, Google OIDC, and GitHub OAuth 2.0.</p>
 
     <div class="card">
       <div class="row">
@@ -31,6 +31,7 @@
         <button id="btn-register" type="button">Register</button>
         <button id="btn-login" type="button">Login</button>
         <a class="btn secondary" href="/api/v1/auth/oidc/google">Continue with Google</a>
+        <a class="btn secondary" href="/api/v1/auth/oidc/github">Continue with GitHub</a>
       </div>
       <div class="row">
         <button id="btn-csrf" class="secondary" type="button">GET /csrf-token</button>

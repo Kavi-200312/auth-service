@@ -83,13 +83,14 @@ All non-2xx responses are formatted by `GlobalExceptionFilter`:
 | `POST` | `/forgot-password` | Public / Origin check | `{ email }`. Always returns `202` regardless of whether email exists; sends reset email if active user found. | `202` |
 | `POST` | `/reset-password` | Public / Origin check | `{ token, newPassword }`. Updates `password_hash`, bumps `token_version`, revokes all sessions, consumes token atomically. | `200` `{ reset: true }` |
 
-### OIDC (`/api/v1/auth/oidc`)
+### OAuth 2.0 / OIDC (`/api/v1/auth/oidc`)
 | Method | Path | Auth / CSRF | Notes | Success |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/google` | Public | Generates `state`, `nonce`, PKCE `S256`, saves in Redis (5m), sets `oidc_txn` cookie, redirects to Google. | `302` |
-| `GET` | `/google/callback` | Public (`oidc_txn` cookie) | Consumes Redis state via `GETDEL`, verifies `oidc_txn` hash, exchanges code, verifies ID token via Google JWKS, safely links/creates user, sets auth cookies, redirects to `OIDC_SUCCESS_REDIRECT_URL`. | `302` |
-| `GET` | `/accounts` | Auth | Lists linked OAuth providers (`provider`, `providerEmail`, `linkedAt`). | `200` |
-| `DELETE` | `/accounts/:provider` | Auth / CSRF | Unlinks provider; returns `400 ERR_LAST_AUTH_METHOD` if no password and no other provider. | `204` |
+| `GET` | `/providers` | Public | Lists registered providers and enabled status (`{ providers: [{ provider, enabled }] }`). Declared above `:provider`. | `200` |
+| `GET` | `/accounts` | Auth | Lists linked OAuth providers (`provider`, `providerEmail`, `linkedAt`). Declared above `:provider`. | `200` |
+| `DELETE` | `/accounts/:provider` | Auth / CSRF | Unlinks provider; returns `400 ERR_LAST_AUTH_METHOD` if no password and no other provider. Declared above `:provider`. | `204` |
+| `GET` | `/:provider` | Public | Supports `google` (OIDC) and `github` (OAuth 2.0). Generates `state`, `nonce`, PKCE `S256`, saves provider-bound record in Redis (5m), sets `oidc_txn` cookie, redirects. | `302` |
+| `GET` | `/:provider/callback` | Public (`oidc_txn` cookie) | Consumes Redis state via `GETDEL`, enforces `record.provider === :provider`, verifies `oidc_txn` hash, exchanges code (Google JWKS ID token or GitHub `/user` + `/user/emails`), safely links/creates user, sets auth cookies, redirects to `OIDC_SUCCESS_REDIRECT_URL`. | `302` |
 
 ### Sessions (`/api/v1/sessions`)
 | Method | Path | Auth / Permission | Notes | Success |

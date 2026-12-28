@@ -59,3 +59,11 @@ Track completion phase-by-phase. Only check off an item after its verification c
 - [x] Add living engineering guide `docs/feature-reference.md`
 - [x] Final full verification (`prisma validate`, `prisma generate`, `typecheck`, `build` w/ Lua asset, `jest --runInBand`: 19/19 suites, 120/120 tests)
 - [ ] Live Docker verification (`docker compose up -d`, `prisma migrate deploy`, `prisma db seed`, `docker build`, live e2e) — pending Docker Desktop daemon start
+
+## Phase 7 — Pluggable Multi-Provider OAuth 2.0 & OIDC
+- [x] Add `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and `GITHUB_REDIRECT_URI` to env config and `.env.example`
+- [x] Add `BaseOAuthProvider`, `BaseOidcProvider`, `GoogleOidcProvider`, `GitHubOAuthProvider`, and `OAuthProviderRegistry`
+- [x] Bind `provider` inside `OidcTransactionRecord` / `OidcTransactionStore` (cross-provider state defense)
+- [x] Generalize `OidcService`, `OidcController` (`GET /providers`, `GET /:provider`, `GET /:provider/callback` below static routes), and `OidcModule`
+- [x] Add unit & security tests (GitHub email resolution, registry, cross-provider state replay, route precedence)
+- [x] Update `public/demo.html`, `docs/05-api-contracts.md`, and `docs/feature-reference.md`
