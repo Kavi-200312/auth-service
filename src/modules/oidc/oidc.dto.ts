@@ -18,6 +18,7 @@ export const oidcCallbackQuerySchema = z.object({
 });
 
 export const oidcTransactionRecordSchema = z.object({
+  provider: z.enum(OIDC_PROVIDER_VALUES),
   nonce: z.string().min(1),
   codeVerifier: z.string().min(1),
   txnHash: z.string().regex(/^[0-9a-f]{64}$/),

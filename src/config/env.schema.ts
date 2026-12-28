@@ -68,6 +68,12 @@ export const envSchema = z
       (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
       z.string().url().optional(),
     ),
+    GITHUB_CLIENT_ID: optionalNonEmptyString,
+    GITHUB_CLIENT_SECRET: optionalNonEmptyString,
+    GITHUB_REDIRECT_URI: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().url().optional(),
+    ),
     OIDC_SUCCESS_REDIRECT_URL: z.preprocess(
       (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
       z.string().url().optional(),

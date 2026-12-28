@@ -103,6 +103,18 @@ export class AppConfigService {
     return this.config.get('GOOGLE_REDIRECT_URI', { infer: true });
   }
 
+  get githubClientId(): string | undefined {
+    return this.config.get('GITHUB_CLIENT_ID', { infer: true });
+  }
+
+  get githubClientSecret(): string | undefined {
+    return this.config.get('GITHUB_CLIENT_SECRET', { infer: true });
+  }
+
+  get githubRedirectUri(): string | undefined {
+    return this.config.get('GITHUB_REDIRECT_URI', { infer: true });
+  }
+
   get oidcSuccessRedirectUrl(): string | undefined {
     return this.config.get('OIDC_SUCCESS_REDIRECT_URL', { infer: true });
   }
