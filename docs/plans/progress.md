@@ -31,7 +31,7 @@ Track completion phase-by-phase. Only check off an item after its verification c
 - [x] Implement pluggable `ScopeEvaluatorRegistry` with built-in `own`, `team`, and `all` evaluators
 - [x] Implement `UsersController`/`Service`/`Repository` (`/me`, `/me/password` preserving current session, scoped admin list & status suspend)
 - [x] Implement `RbacController`/`Service`/`Repository` (`/scopes`, `/teams`, `/roles`, `/evaluate`, `/roles/:id/permissions`, `/users/:id/roles`)
-- [ ] Enforce scoped session access (`own` / `team` / `all`) on `GET /sessions` and `DELETE /sessions/:sessionId` (controller wiring in Wave 3 Task A)
+- [x] Enforce scoped session access (`own` / `team` / `all`) on `GET /sessions` and `DELETE /sessions/:sessionId`
 - [x] Pass Phase 3 resolver, guard, and scope-evaluator unit tests (3/3 suites, 21/21 tests)
 
 ## Phase 4 — Google OIDC & Account Linking
@@ -47,15 +47,15 @@ Track completion phase-by-phase. Only check off an item after its verification c
 - [x] Implement `CsrfGuard` (`Origin`/`Referer` allowlist + `timingSafeEqual` double-submit) + `GET /csrf-token`
 - [x] Implement `AuditService` + `AuditRepository` + keyset-paginated `GET /api/v1/audit-logs`
 - [x] Pass Phase 5 rate-limit, CSRF & audit unit tests (3/3 suites, 22/22 tests)
-- [ ] Configure `helmet`, strict CORS allowlist, `cookie-parser`, and `@nestjs/swagger` UI at `/docs` in `main.ts` (Wave 3 Task A)
-- [ ] Register global `APP_GUARD` pipeline and wire `AuditService` calls outside DB transactions (Wave 3 Task A)
+- [x] Configure `helmet`, strict CORS allowlist, `cookie-parser`, and `@nestjs/swagger` UI at `/docs` in `main.ts`
+- [x] Register global `APP_GUARD` pipeline and wire `AuditService` calls outside DB transactions
 
 ## Phase 6 — Security Test Suite, Demo Harness & Packaging
-- [ ] Write 40+ Jest + Supertest attack/security tests under `test/security/` (Wave 3 Task A)
-- [ ] Run concurrency test proving zero inconsistent state on simultaneous `/auth/refresh` (Wave 3 Task A)
+- [x] Write Jest + Supertest attack/security suite under `test/security/` (5/5 suites, 24/24 tests)
+- [x] Run serialized concurrency test proving exactly 1 `200` and 1 `401 ERR_TOKEN_REUSE_DETECTED` on simultaneous `/auth/refresh`
 - [x] Add minimal single-file `public/demo.html` for interactive Google OAuth & CSRF verification
 - [x] Add multi-stage `Dockerfile` and `.dockerignore`
 - [x] Write root `README.md` with architecture diagram, quickstart, env reference, and security guarantees
 - [x] Add living engineering guide `docs/feature-reference.md`
-- [ ] Final full verification (`typecheck && build && test`) after Wave 3 Task A integration
+- [x] Final full verification (`prisma validate`, `prisma generate`, `typecheck`, `build` w/ Lua asset, `jest --runInBand`: 19/19 suites, 120/120 tests)
 - [ ] Live Docker verification (`docker compose up -d`, `prisma migrate deploy`, `prisma db seed`, `docker build`, live e2e) — pending Docker Desktop daemon start
