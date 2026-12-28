@@ -9,6 +9,7 @@ import {
   Req,
   Res,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import {
   COOKIE_NAMES,
@@ -24,8 +25,9 @@ import { setAuthCookies } from '../auth/services/cookie.helper';
 import { OIDC_TXN_COOKIE_MAX_AGE_MS } from './oidc.constants';
 import { OidcProviderParamDto } from './oidc.dto';
 import { OidcService } from './oidc.service';
-import type { OidcLinkedAccountView } from './oidc.types';
+import type { OAuthProvidersListResponse, OidcLinkedAccountView } from './oidc.types';
 
+@ApiTags('oidc')
 @Controller('auth/oidc')
 export class OidcController {
   constructor(
@@ -33,15 +35,41 @@ export class OidcController {
     private readonly config: AppConfigService,
   ) {}
 
+  // Static routes MUST stay above parameterized :provider routes in Express matching order.
+  @Public()
+  @Get('providers')
+  listProviders(): OAuthProvidersListResponse {
+    return { providers: this.oidcService.listProviders() };
+  }
+
+  @Get('accounts')
+  async listAccounts(
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<readonly OidcLinkedAccountView[]> {
+    return this.oidcService.listLinkedAccounts(user.id);
+  }
+
+  @Delete('accounts/:provider')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async unlinkAccount(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param() params: OidcProviderParamDto,
+  ): Promise<void> {
+    await this.oidcService.unlinkProvider(user.id, params.provider);
+  }
+
   @Public()
   @RateLimit({
     tier: RATE_LIMIT_TIERS.OIDC.name,
     limit: RATE_LIMIT_TIERS.OIDC.limit,
     windowSeconds: RATE_LIMIT_TIERS.OIDC.windowSeconds,
   })
-  @Get('google')
-  async startGoogle(@Res() res: Response): Promise<void> {
-    const { authorizationUrl, txnToken } = await this.oidcService.startGoogleFlow();
+  @Get(':provider')
+  async startProviderFlow(
+    @Param() params: OidcProviderParamDto,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { authorizationUrl, txnToken } = await this.oidcService.startFlow(params.provider);
 
     res.cookie(COOKIE_NAMES.OIDC_TXN, txnToken, {
       httpOnly: true,
@@ -59,8 +87,9 @@ export class OidcController {
     limit: RATE_LIMIT_TIERS.OIDC.limit,
     windowSeconds: RATE_LIMIT_TIERS.OIDC.windowSeconds,
   })
-  @Get('google/callback')
-  async handleGoogleCallback(
+  @Get(':provider/callback')
+  async handleProviderCallback(
+    @Param() params: OidcProviderParamDto,
     @Query() query: Record<string, unknown>,
     @Req() req: Request,
     @Res() res: Response,
@@ -71,7 +100,7 @@ export class OidcController {
     const rawUserAgent = req.headers['user-agent'];
 
     try {
-      const result = await this.oidcService.handleGoogleCallback({
+      const result = await this.oidcService.handleCallback(params.provider, {
         code: query['code'],
         state: query['state'],
         txnCookie,
@@ -87,22 +116,6 @@ export class OidcController {
       this.clearTxnCookie(res);
       throw error;
     }
-  }
-
-  @Get('accounts')
-  async listAccounts(
-    @CurrentUser() user: AuthenticatedUser,
-  ): Promise<readonly OidcLinkedAccountView[]> {
-    return this.oidcService.listLinkedAccounts(user.id);
-  }
-
-  @Delete('accounts/:provider')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  async unlinkAccount(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param() params: OidcProviderParamDto,
-  ): Promise<void> {
-    await this.oidcService.unlinkProvider(user.id, params.provider);
   }
 
   private clearTxnCookie(res: Response): void {

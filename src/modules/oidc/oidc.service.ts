@@ -1,23 +1,23 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { randomBytes } from 'crypto';
-import { AUDIT_ACTIONS } from '../../common/constants/audit.constants';
 import {
   TOKEN_BYTES,
   USER_STATUS,
   type OAuthProvider,
 } from '../../common/constants/auth.constants';
+import { AUDIT_ACTIONS } from '../../common/constants/audit.constants';
 import { ERROR_CODES } from '../../common/constants/error.constants';
 import { AppException } from '../../common/errors/app.exception';
 import { AppConfigService } from '../../config/config.service';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
-import { GoogleOidcProvider } from './google-oidc.provider';
 import { OidcTransactionStore } from './oidc-transaction.store';
 import { OIDC_SESSION_ISSUER } from './oidc.constants';
 import { oidcCallbackQuerySchema } from './oidc.dto';
 import { OidcRepository } from './oidc.repository';
 import type {
+  OAuthProviderInfo,
   OidcCallbackInput,
   OidcCallbackResult,
   OidcIdentity,
@@ -26,6 +26,7 @@ import type {
   OidcSessionIssuer,
   OidcStartResult,
 } from './oidc.types';
+import { OAuthProviderRegistry } from './providers/oauth-provider.registry';
 
 export { OIDC_SESSION_ISSUER } from './oidc.constants';
 export type { OidcIssuedSession, OidcSessionIssuer } from './oidc.types';
@@ -36,20 +37,31 @@ export class OidcService {
     private readonly prisma: PrismaService,
     private readonly repository: OidcRepository,
     private readonly transactionStore: OidcTransactionStore,
-    private readonly googleProvider: GoogleOidcProvider,
+    private readonly providerRegistry: OAuthProviderRegistry,
     private readonly config: AppConfigService,
     @Optional() @Inject(OIDC_SESSION_ISSUER) private readonly sessionIssuer?: OidcSessionIssuer,
     @Optional() private readonly auditService?: AuditService,
   ) {}
 
-  async startGoogleFlow(): Promise<OidcStartResult> {
-    const redirectUri = this.googleProvider.getRedirectUri();
-    const pkce = this.googleProvider.generatePkceParams();
+  listProviders(): readonly OAuthProviderInfo[] {
+    return this.providerRegistry.listConfiguredProviders();
+  }
+
+  async startFlow(providerName: OAuthProvider): Promise<OidcStartResult> {
+    const oauthProvider = this.providerRegistry.getOrThrow(providerName);
+    const redirectUri = oauthProvider.getRedirectUri();
+    const pkce = oauthProvider.generatePkceParams();
     const txnToken = randomBytes(TOKEN_BYTES.OIDC).toString('base64url');
 
-    await this.transactionStore.save(pkce.state, pkce.nonce, pkce.codeVerifier, txnToken);
+    await this.transactionStore.save(
+      providerName,
+      pkce.state,
+      pkce.nonce,
+      pkce.codeVerifier,
+      txnToken,
+    );
 
-    const authorizationUrl = await this.googleProvider.buildAuthorizationUrl({
+    const authorizationUrl = await oauthProvider.buildAuthorizationUrl({
       state: pkce.state,
       nonce: pkce.nonce,
       codeChallenge: pkce.codeChallenge,
@@ -59,8 +71,12 @@ export class OidcService {
     return { authorizationUrl, state: pkce.state, txnToken };
   }
 
-  async handleGoogleCallback(input: OidcCallbackInput): Promise<OidcCallbackResult> {
-    // Step 1: Validate callback parameters and atomically consume state + oidc_txn cookie
+  async handleCallback(
+    providerName: OAuthProvider,
+    input: OidcCallbackInput,
+  ): Promise<OidcCallbackResult> {
+    // Step 1: Resolve provider, validate callback query params, and atomically consume state + oidc_txn
+    const oauthProvider = this.providerRegistry.getOrThrow(providerName);
     const parsedQuery = oidcCallbackQuerySchema.safeParse({
       code: input.code,
       state: input.state,
@@ -69,17 +85,24 @@ export class OidcService {
       throw new AppException(ERROR_CODES.ERR_OIDC_STATE_INVALID);
     }
     const { code, state } = parsedQuery.data;
-    const txnRecord = await this.transactionStore.consumeAndVerify(state, input.txnCookie);
+    const txnRecord = await this.transactionStore.consumeAndVerify(
+      providerName,
+      state,
+      input.txnCookie,
+    );
 
-    // Step 2: Exchange authorization code with PKCE verifier and verify ID token via JWKS
-    const redirectUri = this.googleProvider.getRedirectUri();
-    const rawIdentity = await this.googleProvider.exchangeCode({
+    // Step 2: Exchange authorization code with PKCE verifier and verify provider identity
+    const redirectUri = oauthProvider.getRedirectUri();
+    const rawIdentity = await oauthProvider.exchangeCode({
       code,
       state,
       nonce: txnRecord.nonce,
       codeVerifier: txnRecord.codeVerifier,
       redirectUri,
     });
+    if (rawIdentity.provider !== providerName) {
+      throw new AppException(ERROR_CODES.ERR_OIDC_STATE_INVALID);
+    }
 
     // Step 3: Normalize identity email before account lookup/linking
     const identity: OidcIdentity = {
@@ -87,7 +110,7 @@ export class OidcService {
       email: rawIdentity.email.trim().toLowerCase(),
     };
 
-    // Step 4: Atomically resolve existing link, link verified email, or create OIDC user
+    // Step 4: Atomically resolve existing link, link verified email, or create OAuth user
     const outcome = await this.prisma.runInTransaction((tx) =>
       this.resolveOrLinkIdentity(tx, identity),
     );

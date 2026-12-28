@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { createHash, timingSafeEqual } from 'crypto';
+import type { OAuthProvider } from '../../common/constants/auth.constants';
 import { ERROR_CODES } from '../../common/constants/error.constants';
 import { REDIS_KEYS, REDIS_TTL_SECONDS } from '../../common/constants/redis.constants';
 import { AppException } from '../../common/errors/app.exception';
@@ -18,8 +19,15 @@ export class OidcTransactionStore {
     return createHash(OIDC_TXN_HASH_ALGORITHM).update(rawTxn, 'utf8').digest('hex');
   }
 
-  async save(state: string, nonce: string, codeVerifier: string, rawTxn: string): Promise<void> {
+  async save(
+    provider: OAuthProvider,
+    state: string,
+    nonce: string,
+    codeVerifier: string,
+    rawTxn: string,
+  ): Promise<void> {
     const record: OidcTransactionRecord = {
+      provider,
       nonce,
       codeVerifier,
       txnHash: this.hashTxnToken(rawTxn),
@@ -40,6 +48,7 @@ export class OidcTransactionStore {
   }
 
   async consumeAndVerify(
+    expectedProvider: OAuthProvider,
     state: string,
     rawTxn: string | undefined,
   ): Promise<OidcTransactionRecord> {
@@ -49,6 +58,11 @@ export class OidcTransactionStore {
     }
 
     const record = this.parseRecord(raw);
+    // Reject cross-provider state replay (e.g. Google state sent to GitHub callback).
+    if (record.provider !== expectedProvider) {
+      throw new AppException(ERROR_CODES.ERR_OIDC_STATE_INVALID);
+    }
+
     const ageMs = Date.now() - record.createdAt;
     if (ageMs < 0 || ageMs > REDIS_TTL_SECONDS.OIDC_STATE * 1000) {
       throw new AppException(ERROR_CODES.ERR_OIDC_STATE_INVALID);
