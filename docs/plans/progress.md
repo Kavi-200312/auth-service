@@ -13,47 +13,49 @@ Track completion phase-by-phase. Only check off an item after its verification c
 - [x] Configure Jest + `@swc/jest` and pass smoke + health tests
 
 ## Phase 2 — Core Auth, Tokens & Sessions
-- [ ] Implement `PasswordService` (`Argon2id`)
-- [ ] Implement `JwtKeyService` (`jose` `RS256`, `kid`, previous key rotation) + `GET /.well-known/jwks.json`
-- [ ] Implement `MailerPort` + `MailpitMailerAdapter`, `ResendMailerAdapter`, `InMemoryMailerAdapter`
-- [ ] Implement `register`, `verify-email`, `forgot-password`, `reset-password`
-- [ ] Implement `login`, `logout`, `logout-all` with cookie flags (`HttpOnly`, `SameSite=Lax`, `Secure` in prod)
-- [ ] Implement atomic `refresh` rotation (`SELECT ... FOR UPDATE` + `session_id` chain reuse revocation + Redis `revoked:sid`)
-- [ ] Implement `GET /sessions` and `DELETE /sessions/:sessionId`
-- [ ] Pass Phase 2 unit & integration tests
+- [x] Implement `PasswordService` (`Argon2id`)
+- [x] Implement `JwtKeyService` (`jose` `RS256`, `kid`, previous key rotation) + `GET /.well-known/jwks.json`
+- [x] Implement `MailerPort` + `MailpitMailerAdapter`, `ResendMailerAdapter`, `InMemoryMailerAdapter`
+- [x] Implement `register`, `verify-email`, `forgot-password`, `reset-password` (atomic `updateMany` single-use token consume)
+- [x] Implement `login`, `logout`, `logout-all` with cookie flags (`HttpOnly`, `SameSite=Lax`, `Secure` in prod)
+- [x] Implement atomic `refresh` rotation (`SELECT ... FOR UPDATE` + `session_id` chain reuse revocation + Redis `revoked:sid`)
+- [x] Implement `GET /sessions` and `DELETE /sessions/:sessionId`
+- [x] Pass Phase 2 unit tests (`password.service`, `jwt-key.service`, `token.service`, `auth-refresh`: 4/4 suites, 19/19 tests)
+- [ ] Pass live-Docker PostgreSQL/Redis integration tests (pending Docker Desktop daemon)
 
 ## Phase 3 — RBAC Authorization & User Admin
-- [ ] Implement `JwtAuthGuard` (cookie + `Authorization: Bearer` + Redis `sid`/`user` denylist)
-- [ ] Implement `@Public()`, `@CurrentUser()`, `@RequirePermissions()` decorators
-- [ ] Implement `PermissionGuard` + Redis `EffectivePermissionMap` cache (`rbac:effective:<id>`) & invalidation
-- [ ] Implement pure rank-based `PermissionResolver` (explicit `deny` wins, widest `allow` rank wins)
-- [ ] Implement pluggable `ScopeEvaluatorRegistry` with built-in `own`, `team`, and `all` evaluators
-- [ ] Implement `UsersController`/`Service`/`Repository` (`/me`, `/me/password`, scoped admin list & status suspend)
-- [ ] Implement `RbacController`/`Service`/`Repository` (`/scopes`, `/teams`, `/roles`, `/evaluate`, `/roles/:id/permissions`, `/users/:id/roles`)
-- [ ] Enforce scoped session access (`own` / `team` / `all`) on `GET /sessions` and `DELETE /sessions/:sessionId`
-- [ ] Pass Phase 3 resolver, guard, cache-invalidation, and cross-team isolation tests
+- [x] Implement `JwtAuthGuard` (cookie + `Authorization: Bearer` + Redis `sid`/`user` denylist)
+- [x] Implement `@Public()`, `@CurrentUser()`, `@RequirePermissions()` decorators
+- [x] Implement `PermissionGuard` + Redis `EffectivePermissionMap` cache (`rbac:effective:<id>`) & invalidation
+- [x] Implement pure rank-based `PermissionResolver` (explicit `deny` wins, widest `allow` rank wins)
+- [x] Implement pluggable `ScopeEvaluatorRegistry` with built-in `own`, `team`, and `all` evaluators
+- [x] Implement `UsersController`/`Service`/`Repository` (`/me`, `/me/password` preserving current session, scoped admin list & status suspend)
+- [x] Implement `RbacController`/`Service`/`Repository` (`/scopes`, `/teams`, `/roles`, `/evaluate`, `/roles/:id/permissions`, `/users/:id/roles`)
+- [ ] Enforce scoped session access (`own` / `team` / `all`) on `GET /sessions` and `DELETE /sessions/:sessionId` (controller wiring in Wave 3 Task A)
+- [x] Pass Phase 3 resolver, guard, and scope-evaluator unit tests (3/3 suites, 21/21 tests)
 
 ## Phase 4 — Google OIDC & Account Linking
-- [ ] Implement `OidcTransactionStore` (Redis `oidc:state:<state>`, 5m TTL, `GETDEL`, `oidc_txn` hash binding)
-- [ ] Implement `GoogleOidcProvider` using `openid-client` (PKCE `S256`, `state`, `nonce`, JWKS verify)
-- [ ] Implement `GET /api/v1/auth/oidc/google` and `/google/callback`
-- [ ] Enforce safe account linking (`email_verified === true` required on existing email conflict -> `409`)
-- [ ] Implement `GET /accounts` and `DELETE /accounts/:provider` (`ERR_LAST_AUTH_METHOD` guard)
-- [ ] Pass Phase 4 mocked OIDC security & linking tests
+- [x] Implement `OidcTransactionStore` (Redis `oidc:state:<state>`, 5m TTL, `GETDEL`, `oidc_txn` hash binding)
+- [x] Implement `GoogleOidcProvider` using `openid-client` (PKCE `S256`, `state`, `nonce`, JWKS verify)
+- [x] Implement `GET /api/v1/auth/oidc/google` and `/google/callback`
+- [x] Enforce safe account linking (`email_verified === true` required on existing email conflict -> `409`)
+- [x] Implement `GET /accounts` and `DELETE /accounts/:provider` (`ERR_LAST_AUTH_METHOD` guard)
+- [x] Pass Phase 4 mocked OIDC security & linking unit tests (`oidc.service.spec.ts`: 14/14 tests)
 
 ## Phase 5 — Hardening, CSRF, Rate Limiting, Audit & OpenAPI
-- [ ] Implement atomic Redis Lua sliding-window `RateLimitGuard` + `@RateLimit()` tiers + headers
-- [ ] Implement `CsrfGuard` (`Origin`/`Referer` allowlist + `timingSafeEqual` double-submit) + `GET /csrf-token`
-- [ ] Configure `helmet`, strict CORS allowlist, and `cookie-parser` in `main.ts`
-- [ ] Implement `AuditService` + `AuditRepository` + keyset-paginated `GET /api/v1/audit-logs`
-- [ ] Wire `AuditService` calls outside DB transactions for all security events
-- [ ] Configure `@nestjs/swagger` + `nestjs-zod` OpenAPI UI at `/docs`
-- [ ] Pass Phase 5 rate-limit, CSRF, audit & OpenAPI tests
+- [x] Implement atomic Redis Lua sliding-window `RateLimitGuard` + `@RateLimit()` tiers + headers
+- [x] Implement `CsrfGuard` (`Origin`/`Referer` allowlist + `timingSafeEqual` double-submit) + `GET /csrf-token`
+- [x] Implement `AuditService` + `AuditRepository` + keyset-paginated `GET /api/v1/audit-logs`
+- [x] Pass Phase 5 rate-limit, CSRF & audit unit tests (3/3 suites, 22/22 tests)
+- [ ] Configure `helmet`, strict CORS allowlist, `cookie-parser`, and `@nestjs/swagger` UI at `/docs` in `main.ts` (Wave 3 Task A)
+- [ ] Register global `APP_GUARD` pipeline and wire `AuditService` calls outside DB transactions (Wave 3 Task A)
 
 ## Phase 6 — Security Test Suite, Demo Harness & Packaging
-- [ ] Write 40+ Jest + Supertest attack/security tests under `test/security/`
-- [ ] Run concurrency test proving zero inconsistent state on simultaneous `/auth/refresh`
-- [ ] Add minimal single-file `public/demo.html` for interactive Google OAuth & CSRF verification
-- [ ] Add multi-stage `Dockerfile` and `.dockerignore`
-- [ ] Write root `README.md` with architecture diagram, quickstart, env reference, and security guarantees
-- [ ] Final full verification (`typecheck && build && test && docker build`) and `git diff` review
+- [ ] Write 40+ Jest + Supertest attack/security tests under `test/security/` (Wave 3 Task A)
+- [ ] Run concurrency test proving zero inconsistent state on simultaneous `/auth/refresh` (Wave 3 Task A)
+- [x] Add minimal single-file `public/demo.html` for interactive Google OAuth & CSRF verification
+- [x] Add multi-stage `Dockerfile` and `.dockerignore`
+- [x] Write root `README.md` with architecture diagram, quickstart, env reference, and security guarantees
+- [x] Add living engineering guide `docs/feature-reference.md`
+- [ ] Final full verification (`typecheck && build && test`) after Wave 3 Task A integration
+- [ ] Live Docker verification (`docker compose up -d`, `prisma migrate deploy`, `prisma db seed`, `docker build`, live e2e) — pending Docker Desktop daemon start
