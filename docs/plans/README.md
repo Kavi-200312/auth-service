@@ -12,6 +12,7 @@ All coding executes phase-by-phase from this directory. Each phase ends with a m
 | **4** | [phase-4-oidc-google.md](./phase-4-oidc-google.md) | Phase 3 | `openid-client` Google OIDC (PKCE + `state` + `nonce` + `oidc_txn` cookie), `GETDEL` single-use state, safe `email_verified` linking, `/oidc/accounts` | Mocked OIDC discovery/token/JWKS attack & linking tests pass |
 | **5** | [phase-5-hardening-abuse.md](./phase-5-hardening-abuse.md) | Phase 4 | Redis Lua sliding-window `RateLimitGuard`, `CsrfGuard`, Helmet + strict CORS, `AuditService` + `GET /audit-logs`, Swagger `/docs` | Rate-limit, CSRF, audit log & OpenAPI smoke tests pass |
 | **6** | [phase-6-security-suite-polish.md](./phase-6-security-suite-polish.md) | Phase 5 | 40+ Jest + Supertest attack/security suite, minimal `public/demo.html`, multi-stage `Dockerfile`, root `README.md` | Full suite green + `docker build` succeeds + diff audit |
+| **7** | [phase-7-pluggable-oauth-oidc-providers.md](./phase-7-pluggable-oauth-oidc-providers.md) | Phase 6 | Two-tier `BaseOAuthProvider` / `BaseOidcProvider`, `OAuthProviderRegistry`, `GoogleOidcProvider`, `GitHubOAuthProvider`, provider-bound transaction state, generic `:provider` routes | `typecheck && build && jest --runInBand` green incl. cross-provider & route-precedence tests |
 
 ## Execution Protocol
 
