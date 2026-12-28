@@ -89,6 +89,7 @@ export const METADATA_KEYS = {
   IS_PUBLIC: 'auth:is_public',
   REQUIRED_PERMISSIONS: 'auth:required_permissions',
   RATE_LIMIT: 'auth:rate_limit',
+  SKIP_RATE_LIMIT: 'auth:skip_rate_limit',
   SKIP_CSRF: 'auth:skip_csrf',
 } as const;
 

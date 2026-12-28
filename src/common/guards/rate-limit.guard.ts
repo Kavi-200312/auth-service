@@ -12,7 +12,7 @@ import {
 import { ERROR_CODES } from '../constants/error.constants';
 import { REDIS_PREFIXES } from '../constants/redis.constants';
 import { AppException } from '../errors/app.exception';
-import type { RateLimitConfig, RequestWithUser } from '../types/auth.types';
+import type { CachedLuaScript, RateLimitConfig, RequestWithUser } from '../types/auth.types';
 import { RedisService } from '../../infrastructure/redis/redis.service';
 
 const DEFAULT_RATE_LIMIT: RateLimitConfig = {
@@ -21,7 +21,7 @@ const DEFAULT_RATE_LIMIT: RateLimitConfig = {
   windowSeconds: RATE_LIMIT_TIERS.DEFAULT.windowSeconds,
 };
 
-function loadSlidingWindowScript(): { readonly source: string; readonly sha: string } {
+function loadSlidingWindowScript(): CachedLuaScript {
   const candidates = [
     resolve(__dirname, '../../infrastructure/redis/lua/sliding-window.lua'),
     resolve(process.cwd(), 'src/infrastructure/redis/lua/sliding-window.lua'),
@@ -91,7 +91,7 @@ function extractNormalizedEmailHash(request: RequestWithUser): string | undefine
 @Injectable()
 export class RateLimitGuard implements CanActivate {
   private readonly logger = new Logger(RateLimitGuard.name);
-  private cachedScript?: { readonly source: string; readonly sha: string };
+  private cachedScript?: CachedLuaScript;
 
   constructor(
     private readonly reflector: Reflector,
@@ -99,6 +99,15 @@ export class RateLimitGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    const skipRateLimit =
+      this.reflector.getAllAndOverride<boolean>(METADATA_KEYS.SKIP_RATE_LIMIT, [
+        context.getHandler(),
+        context.getClass(),
+      ]) === true;
+    if (skipRateLimit) {
+      return true;
+    }
+
     const request = context.switchToHttp().getRequest<RequestWithUser>();
     const response = context.switchToHttp().getResponse<Response>();
     const config =
@@ -148,7 +157,7 @@ export class RateLimitGuard implements CanActivate {
     return true;
   }
 
-  private getScript(): { readonly source: string; readonly sha: string } {
+  private getScript(): CachedLuaScript {
     if (!this.cachedScript) {
       this.cachedScript = loadSlidingWindowScript();
     }

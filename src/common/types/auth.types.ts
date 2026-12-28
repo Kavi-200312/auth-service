@@ -44,6 +44,11 @@ export interface RateLimitConfig {
   readonly ipLimit?: number;
 }
 
+export interface CachedLuaScript {
+  readonly source: string;
+  readonly sha: string;
+}
+
 export interface RequestWithUser extends Request {
   user?: AuthenticatedUser;
   resolvedScopes?: EffectivePermissionMap;

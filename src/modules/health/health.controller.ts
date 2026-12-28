@@ -1,11 +1,14 @@
 import { Controller, Get } from '@nestjs/common';
 import { Public } from '../../common/decorators/public.decorator';
+import { SkipRateLimit } from '../../common/decorators/skip-rate-limit.decorator';
 import { ERROR_CODES } from '../../common/constants/error.constants';
 import { AppException } from '../../common/errors/app.exception';
 import type { ErrorDetail, HealthProbeResult, LivenessResult } from '../../common/types/auth.types';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
 
+// Health probes must bypass fail-closed Redis rate limiting so liveness checks stay up during outages.
+@SkipRateLimit()
 @Controller('health')
 export class HealthController {
   constructor(

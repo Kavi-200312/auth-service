@@ -62,13 +62,17 @@ export class JwtAuthGuard implements CanActivate {
 
   private extractAccessToken(request: RequestWithUser): string | null {
     const authHeader = request.headers?.[HEADER_NAMES.AUTHORIZATION];
-    const headerValue = Array.isArray(authHeader) ? authHeader[0] : authHeader;
-    if (
-      typeof headerValue === 'string' &&
-      headerValue.startsWith(HEADER_NAMES.BEARER_PREFIX)
-    ) {
-      const bearerToken = headerValue.slice(HEADER_NAMES.BEARER_PREFIX.length).trim();
-      return bearerToken.length > 0 ? bearerToken : null;
+    if (authHeader !== undefined) {
+      // Never fall back to cookies when an explicit Authorization header is malformed (ADR-008).
+      const headerValue = Array.isArray(authHeader) ? authHeader[0] : authHeader;
+      if (
+        typeof headerValue === 'string' &&
+        headerValue.startsWith(HEADER_NAMES.BEARER_PREFIX)
+      ) {
+        const bearerToken = headerValue.slice(HEADER_NAMES.BEARER_PREFIX.length).trim();
+        return bearerToken.length > 0 ? bearerToken : null;
+      }
+      return null;
     }
 
     const cookies: unknown = request.cookies;
@@ -98,6 +102,15 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     if (revokedUserAt !== null && revokedUserAt !== undefined) {
+      if (revokedUserAt.startsWith('tv:')) {
+        const minTokenVersion = Number(revokedUserAt.slice(3));
+        if (!Number.isInteger(minTokenVersion) || claims.tv < minTokenVersion) {
+          throw new AppException(ERROR_CODES.ERR_SESSION_REVOKED);
+        }
+        return;
+      }
+
+      // Backward compatibility for legacy epoch-second revocation markers.
       const revokedEpochSeconds = Number(revokedUserAt);
       if (!Number.isFinite(revokedEpochSeconds) || revokedEpochSeconds >= claims.iat) {
         throw new AppException(ERROR_CODES.ERR_SESSION_REVOKED);
