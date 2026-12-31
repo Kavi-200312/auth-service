@@ -1,6 +1,5 @@
 import { Controller, Get, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { COOKIE_NAMES } from '../../common/constants/auth.constants';
 import { ERROR_CODES } from '../../common/constants/error.constants';
 import { PERMISSION_CODES } from '../../common/constants/rbac.constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -14,7 +13,7 @@ import { ListAuditLogsDto } from './dto/list-audit-logs.dto';
 
 @ApiTags('Audit Logs')
 @ApiBearerAuth()
-@ApiCookieAuth(COOKIE_NAMES.ACCESS_TOKEN)
+@ApiCookieAuth()
 @Controller('audit-logs')
 export class AuditController {
   constructor(

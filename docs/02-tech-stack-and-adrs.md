@@ -10,7 +10,8 @@
 | `@nestjs/core`, `@nestjs/common` | Modular DI architecture, guards, interceptors, lifecycle hooks |
 | `@nestjs/platform-express` | Express HTTP adapter (cookies, CSRF, Supertest ergonomics) |
 | `@nestjs/config` | Environment bootstrap (validated at startup via Zod) |
-| `@nestjs/swagger` | OpenAPI 3 specification and Swagger UI at `/docs` |
+| `@nestjs/swagger` | OpenAPI 3 specification and schema generation |
+| `@scalar/nestjs-api-reference` | Scalar UI at `/docs` via jsDelivr, reading `/docs-json` |
 | `reflect-metadata`, `rxjs` | Required NestJS peer dependencies |
 
 ### Security, Auth & Validation
