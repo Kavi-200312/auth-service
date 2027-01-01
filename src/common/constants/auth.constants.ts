@@ -97,6 +97,7 @@ export const RATE_LIMIT_TIERS = {
   LOGIN: { name: 'login', limit: 5, ipLimit: 20, windowSeconds: 60 },
   REGISTER: { name: 'register', limit: 5, windowSeconds: 15 * 60 },
   FORGOT_PASSWORD: { name: 'forgot_password', limit: 3, ipLimit: 10, windowSeconds: 15 * 60 },
+  RESEND_VERIFICATION: { name: 'resend_verification', limit: 3, ipLimit: 10, windowSeconds: 15 * 60 },
   REFRESH: { name: 'refresh', limit: 30, windowSeconds: 60 },
   OIDC: { name: 'oidc', limit: 15, windowSeconds: 60 },
   DEFAULT: { name: 'default', limit: 120, windowSeconds: 60 },

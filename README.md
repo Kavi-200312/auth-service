@@ -106,7 +106,7 @@ npm run start:dev
 | Group | Endpoints |
 | :--- | :--- |
 | **Root** | `GET /health/live`, `GET /health/ready`, `GET /.well-known/jwks.json` |
-| **Auth** (`/api/v1/auth`) | `GET /csrf-token`, `POST /register`, `POST /verify-email`, `POST /login`, `POST /refresh`, `POST /logout`, `POST /logout-all`, `POST /forgot-password`, `POST /reset-password` |
+| **Auth** (`/api/v1/auth`) | `GET /csrf-token`, `POST /register`, `POST /resend-verification`, `POST /verify-email`, `POST /login`, `POST /refresh`, `POST /logout`, `POST /logout-all`, `POST /forgot-password`, `POST /reset-password` |
 | **OIDC** (`/api/v1/auth/oidc`) | `GET /google`, `GET /google/callback`, `GET /accounts`, `DELETE /accounts/:provider` |
 | **Sessions** (`/api/v1/sessions`) | `GET /` (`sessions:read`), `DELETE /:sessionId` (`sessions:revoke`) |
 | **Users** (`/api/v1/users`) | `GET /me`, `PATCH /me`, `POST /me/password`, `GET /` (`users:read`), `PATCH /:id/status` (`users:write`) |
