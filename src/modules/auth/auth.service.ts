@@ -1,4 +1,4 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { AUDIT_ACTIONS } from '../../common/constants/audit.constants';
 import {
@@ -46,6 +46,7 @@ import { TokenService } from './services/token.service';
 
 const FORGOT_PASSWORD_MESSAGE =
   'If an account exists for that email, a password reset link has been sent';
+const RESEND_VERIFICATION_MESSAGE = 'If the account is eligible, a verification email has been sent';
 
 function toUserSummary(user: UserAuthRecord): AuthUserSummary {
   return {
@@ -59,6 +60,7 @@ function toUserSummary(user: UserAuthRecord): AuthUserSummary {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   private dummyPasswordHashPromise: Promise<string> | null = null;
 
   constructor(
@@ -126,6 +128,27 @@ export class AuthService {
     });
 
     return { message: 'Verification email sent', userId: createdUser.id };
+  }
+
+  async resendVerification(dto: ForgotPasswordDto): Promise<ForgotPasswordResult> {
+    try {
+      const user = await this.authRepository.findUserByEmail(dto.email.trim().toLowerCase());
+      if (user && user.status === USER_STATUS.ACTIVE && user.emailVerifiedAt === null) {
+        const rawToken = this.tokenService.generateOpaqueToken(TOKEN_BYTES.VERIFICATION);
+        await this.authRepository.createVerificationToken({
+          userId: user.id,
+          type: VERIFICATION_TOKEN_TYPE.EMAIL_VERIFY,
+          tokenHash: this.tokenService.hashOpaqueToken(rawToken),
+          expiresAt: new Date(Date.now() + AUTH_TTL_SECONDS.EMAIL_VERIFY * 1000),
+        });
+        await this.mailer.send(
+          buildVerificationEmail(user.email, user.displayName, this.config.appBaseUrl, rawToken),
+        );
+      }
+    } catch {
+      this.logger.error('Verification email request could not be completed');
+    }
+    return { message: RESEND_VERIFICATION_MESSAGE };
   }
 
   async verifyEmail(dto: VerifyEmailDto): Promise<VerifyEmailResult> {

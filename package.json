@@ -33,6 +33,7 @@
     "@nestjs/platform-express": "^11.1.0",
     "@nestjs/swagger": "^11.2.0",
     "@prisma/client": "^6.19.3",
+    "@scalar/nestjs-api-reference": "^1.2.51",
     "argon2": "^0.44.0",
     "cookie-parser": "^1.4.7",
     "helmet": "^8.1.0",

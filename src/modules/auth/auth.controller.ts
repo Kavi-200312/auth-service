@@ -91,6 +91,20 @@ export class AuthController {
 
   @Public()
   @SkipCsrf()
+  @RateLimit({
+    tier: RATE_LIMIT_TIERS.RESEND_VERIFICATION.name,
+    limit: RATE_LIMIT_TIERS.RESEND_VERIFICATION.limit,
+    ipLimit: RATE_LIMIT_TIERS.RESEND_VERIFICATION.ipLimit,
+    windowSeconds: RATE_LIMIT_TIERS.RESEND_VERIFICATION.windowSeconds,
+  })
+  @Post('resend-verification')
+  @HttpCode(HttpStatus.ACCEPTED)
+  resendVerification(@Body() dto: ForgotPasswordDto): Promise<ForgotPasswordResult> {
+    return this.authService.resendVerification(dto);
+  }
+
+  @Public()
+  @SkipCsrf()
   @Post('verify-email')
   @HttpCode(HttpStatus.OK)
   verifyEmail(@Body() dto: VerifyEmailDto): Promise<VerifyEmailResult> {

@@ -64,7 +64,7 @@ Browser / Mobile / Downstream Microservice
 - **Runtime & Framework:** Node.js >= 20 LTS, TypeScript (strict), NestJS (`@nestjs/platform-express`)
 - **Database & Cache:** PostgreSQL 16 (Prisma ORM + explicit `FOR UPDATE` row locking where required), Redis 7 (`ioredis`)
 - **Auth & Security:** `argon2` (Argon2id), `jose` (`RS256` JWT + `/.well-known/jwks.json`), `openid-client` (PKCE + `state` + `nonce`), `helmet`, `cookie-parser`
-- **Validation & Docs:** `zod` + `nestjs-zod`, `@nestjs/swagger` (`/docs`)
+- **Validation & Docs:** `zod` + `nestjs-zod`, `@nestjs/swagger` (`/docs-json`), Scalar (`/docs` via jsDelivr)
 - **Email:** `MailerPort` (`MailpitMailerAdapter` dev default, `ResendMailerAdapter` prod, `InMemoryMailerAdapter` tests)
 - **Observability:** `nestjs-pino` (`pino` + `pino-pretty` dev) with strict secret redaction
 - **Testing:** Jest + `@swc/jest` + `supertest`

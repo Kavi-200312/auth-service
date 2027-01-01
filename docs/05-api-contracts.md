@@ -2,7 +2,7 @@
 
 **Base Path:** `/api/v1` (except health and `.well-known` discovery routes at root)  
 **Content-Type:** `application/json`  
-**Swagger UI:** `GET /docs` (auto-generated from `nestjs-zod` DTOs)
+**Scalar API Reference** (jsDelivr bundle, schema at `/docs-json`) `GET /docs` (auto-generated from `nestjs-zod` DTOs)
 
 ---
 
