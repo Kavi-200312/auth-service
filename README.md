@@ -1,6 +1,72 @@
 # auth-service
 
-Security-hardened Authentication & Authorization microservice built with **TypeScript (strict), NestJS (Express), PostgreSQL 16, Prisma 6, Redis 7, `jose`, `openid-client`, `argon2`, Zod, Pino, and Jest (`@swc/jest`)**.
+This NestJS API handles sign-in, email verification, sessions and access control. PostgreSQL stores accounts and sessions. Redis supports rate limits, revocation and permission checks.
+
+**Start here** · [Run locally](#quickstart-local-docker-compose) · [Try your first session](#your-first-session-in-scalar) · [Fix a failed request](#when-a-request-fails) · [Endpoint index](#api-endpoints-summary)
+
+Already registered and seeing `emailVerified: false`? Start at **step 2**. Signing in alone does not verify an email address.
+
+## Your first session in Scalar
+
+Open [Scalar](http://localhost:3000/docs) and [Mailpit](http://localhost:8025) in the same browser. Check [readiness](http://localhost:3000/health/ready) if the API is unavailable. Routes below use the `/api/v1` prefix. Select a route, open **Test Request**, edit the JSON body or headers, then press **Send**.
+
+![Registration and sign-in](./src/flows/session.svg)
+
+1. **Create a test account.** Send `POST /auth/register` with the example below. Use a unique email for each test. A `201` returns a user ID. Registration does not start a session.
+
+   ```json
+   { "displayName": "Sam", "email": "sam@example.com", "password": "LocalDemo-782!" }
+   ```
+
+2. **Find the email.** With `MAIL_PROVIDER=mailpit`, look in Mailpit even if you entered a Gmail address. For a missing or expired link, send `POST /auth/resend-verification` with `{"email":"sam@example.com"}`. A `202` is intentionally generic. Only active, unverified accounts qualify. Resend allows 3 attempts per IP and email pair and 10 per IP in 15 minutes.
+3. **Verify.** Open the message and copy just the value after `?token=` from the link address. Send `POST /auth/verify-email` with `{"token":"PASTE_VERIFICATION_TOKEN"}`. Expect `{"verified":true}`. You can do this even when the link opens a 404 because no frontend handles it. Each link works once for 24 hours.
+4. **Sign in.** Send `POST /auth/login` with `{"email":"sam@example.com","password":"LocalDemo-782!"}`. Save the response's `csrfToken` for the next write. Chrome stores the session cookies automatically.
+5. **Check your identity.** Send `GET /users/me` without a body. Check `emailVerified`, `roles` and `effectivePermissions`. Then call `GET /sessions` and find `isCurrent: true`.
+6. **Renew once.** In `POST /auth/refresh`, add the **Headers** entry `X-CSRF-Token` with the latest `csrfToken` value. Leave the body empty. Replace the header value with the new token from this response before the next write.
+7. **Sign out.** Send `POST /auth/logout` with the updated header and no body. Expect `204` with an empty response. Verify that `GET /users/me` now returns `401` in this browser session.
+
+### Which token goes where?
+
+| Value | Where to find it | How to use it |
+| --- | --- | --- |
+| Verification token | Verification email | JSON field `token` on verify-email |
+| Password reset token | Reset email | JSON field `token` on reset-password within 1 hour |
+| `csrfToken` | Login, refresh or `GET /auth/csrf-token` response | Copy the latest value to `X-CSRF-Token` for protected cookie writes |
+| `access_token` | HttpOnly cookie, 15 minutes | Browser sends it on protected requests |
+| `refresh_token` | HttpOnly cookie, 7 days, path `/api/v1/auth` | Browser sends it on refresh. Never paste it into JSON |
+
+Scalar may show **No cookies**. In Chrome, open **Network → refresh → Cookies** to check the cookies sent and received. Keep the same hostname throughout. With bearer authentication alone and no auth cookies, protected writes skip the double-submit check. Refresh still needs a refresh cookie.
+
+### What happens when a session expires?
+
+![Renew an expired session](./src/flows/refresh.svg)
+
+Run only one refresh at a time across tabs. Reusing a consumed refresh token revokes that session. To close another device, use its ID from `GET /sessions` with `DELETE /sessions/{sessionId}`. Use `POST /auth/logout-all` to close every session.
+
+### Password recovery and provider sign-in
+
+![Password recovery and provider sign-in](./src/flows/recovery.svg)
+
+- **Forgot password** — Send your email, then submit `{"token":"PASTE_RESET_TOKEN","newPassword":"LocalDemo-934!"}`. Reset revokes all sessions. If already signed in and you know your password, use `POST /users/me/password` with `currentPassword` and `newPassword` to keep the current session.
+- **Provider sign-in** — Open `/api/v1/auth/oidc/{provider}` with a configured provider in a browser tab. Let the provider supply the callback parameters. Check `GET /auth/oidc/accounts` after sign-in.
+
+### How permissions work
+
+![How roles and scopes control access](./src/flows/permissions.svg)
+
+Start with `GET /users/me`. A user with `users:read` scoped to `own` sees only their own record in `GET /users`. Administrators with `roles:manage` can inspect scopes, roles and teams, then test a permission using `POST /rbac/evaluate` with `userId`, `permissionCode` and an optional `targetUserId`. The role, grant and membership PUT routes replace entire sets. Review the full list before sending. Security events are available through `GET /audit-logs` with `audit:read`.
+
+### When a request fails
+
+| Result | Next step |
+| --- | --- |
+| 400 invalid token | Request a fresh email for the right flow. Copy only the token value. |
+| 401 on a protected read | Refresh once. If refresh returns 401, sign in again. |
+| 403 `ERR_CSRF_INVALID` | Check `CORS_ALLOWED_ORIGINS`, call `GET /auth/csrf-token`, and replace the header. |
+| 403 `ERR_FORBIDDEN` | Inspect your permissions and scope in `GET /users/me`. |
+| 409 on registration | Try signing in, resending verification or recovering the existing account. |
+| 429 | Wait for the number of seconds in `Retry-After`. |
+| 503 | Check readiness, PostgreSQL and Redis before retrying. |
 
 ## Architecture
 
@@ -107,7 +173,7 @@ npm run start:dev
 | :--- | :--- |
 | **Root** | `GET /health/live`, `GET /health/ready`, `GET /.well-known/jwks.json` |
 | **Auth** (`/api/v1/auth`) | `GET /csrf-token`, `POST /register`, `POST /resend-verification`, `POST /verify-email`, `POST /login`, `POST /refresh`, `POST /logout`, `POST /logout-all`, `POST /forgot-password`, `POST /reset-password` |
-| **OIDC** (`/api/v1/auth/oidc`) | `GET /google`, `GET /google/callback`, `GET /accounts`, `DELETE /accounts/:provider` |
+| **OIDC** (`/api/v1/auth/oidc`) | `GET /providers`, `GET /:provider`, `GET /:provider/callback`, `GET /accounts`, `DELETE /accounts/:provider` |
 | **Sessions** (`/api/v1/sessions`) | `GET /` (`sessions:read`), `DELETE /:sessionId` (`sessions:revoke`) |
 | **Users** (`/api/v1/users`) | `GET /me`, `PATCH /me`, `POST /me/password`, `GET /` (`users:read`), `PATCH /:id/status` (`users:write`) |
 | **RBAC** (`/api/v1/rbac`) | `GET/POST /scopes`, `GET/POST /roles`, `PUT /roles/:id/permissions`, `PUT /users/:id/roles`, `GET/POST /teams`, `PUT /teams/:id/members`, `POST /evaluate` (all `roles:manage`) |

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="528" viewBox="0 0 640 528" role="group" aria-labelledby="title">
+  <title id="title">Registration, email verification and sign-in</title>
+  <rect width="640" height="528" rx="18" fill="#f7f9fd"/>
+  <style>
+    a { cursor: pointer; }
+    a:hover rect, a:focus rect { stroke: #214fa8; stroke-width: 3; }
+    a:hover text, a:focus text { text-decoration: underline; }
+  </style>
+  <defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path fill="#52647d" d="M0 0 6 3 0 6Z"/></marker></defs>
+  <g fill="none" stroke="#52647d" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M166 88V106H320V125"/>
+    <path d="M474 88V106H320V125"/>
+    <path d="M320 194V231"/>
+    <path d="M320 300V318H166V337"/>
+    <path d="M320 300V318H474V337"/>
+    <path d="M166 406V421H320V439"/>
+    <path d="M474 406V421H320V439"/>
+  </g>
+  <g font-family="Arial, sans-serif" text-anchor="middle">
+    <a transform="translate(166 20)" href="/docs#tag/auth/POST/api/v1/auth/register" aria-label="POST /api/v1/auth/register">
+      <rect x="-141" width="282" height="68" rx="12" fill="#e5edff"/>
+      <text y="27" font-size="18" font-weight="bold" fill="#214fa8">New account</text>
+      <text y="51" font-size="17" fill="#192d47">POST /auth/register</text>
+    </a>
+    <a transform="translate(474 20)" href="/docs#tag/auth/POST/api/v1/auth/resend-verification" aria-label="POST /api/v1/auth/resend-verification">
+      <rect x="-141" width="282" height="68" rx="12" fill="#e5edff"/>
+      <text y="27" font-size="18" font-weight="bold" fill="#214fa8">Unverified account</text>
+      <text y="51" font-size="17" fill="#192d47">POST /auth/resend-verification</text>
+    </a>
+    <a transform="translate(320 126)" href="/docs#tag/auth/POST/api/v1/auth/verify-email" aria-label="POST /api/v1/auth/verify-email">
+      <rect x="-195" width="390" height="68" rx="12" fill="#eee8ff"/>
+      <text y="27" font-size="18" font-weight="bold" fill="#563aa6">Copy the token from your email</text>
+      <text y="51" font-size="17" fill="#192d47">POST /auth/verify-email</text>
+    </a>
+    <a transform="translate(320 232)" href="/docs#tag/auth/POST/api/v1/auth/login" aria-label="POST /api/v1/auth/login">
+      <rect x="-195" width="390" height="68" rx="12" fill="#d9f5ee"/>
+      <text y="27" font-size="18" font-weight="bold" fill="#086456">Already verified? Start here</text>
+      <text y="51" font-size="17" fill="#192d47">POST /auth/login</text>
+    </a>
+    <a transform="translate(166 338)" href="/docs#tag/users/GET/api/v1/users/me" aria-label="GET /api/v1/users/me">
+      <rect x="-141" width="282" height="68" rx="12" fill="#e5edff"/>
+      <text y="27" font-size="18" font-weight="bold" fill="#214fa8">Check your profile</text>
+      <text y="51" font-size="17" fill="#192d47">GET /users/me</text>
+    </a>
+    <a transform="translate(474 338)" href="/docs#tag/sessions/GET/api/v1/sessions" aria-label="GET /api/v1/sessions">
+      <rect x="-141" width="282" height="68" rx="12" fill="#e5edff"/>
+      <text y="27" font-size="18" font-weight="bold" fill="#214fa8">Find your devices</text>
+      <text y="51" font-size="17" fill="#192d47">GET /sessions</text>
+    </a>
+    <a transform="translate(320 440)" href="/docs#tag/auth/POST/api/v1/auth/logout" aria-label="POST /api/v1/auth/logout">
+      <rect x="-195" width="390" height="68" rx="12" fill="#d9f5ee"/>
+      <text y="27" font-size="18" font-weight="bold" fill="#086456">Send the latest X-CSRF-Token</text>
+      <text y="51" font-size="17" fill="#192d47">POST /auth/logout</text>
+    </a>
+  </g>
+</svg>
