@@ -25,6 +25,7 @@ export interface OidcAuthorizationRequest {
 export interface OidcCodeExchangeInput {
   readonly code: string;
   readonly state: string;
+  readonly iss?: string;
   readonly nonce: string;
   readonly codeVerifier: string;
   readonly redirectUri: string;
@@ -112,6 +113,7 @@ export interface OidcSessionIssuer {
 export interface OidcCallbackInput {
   readonly code: unknown;
   readonly state: unknown;
+  readonly iss?: unknown;
   readonly txnCookie: string | undefined;
   readonly ipAddress: string | null;
   readonly userAgent: string | null;

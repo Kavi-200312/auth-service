@@ -21,6 +21,7 @@ export const OIDC_HTTP_TIMEOUT_MS = 5000;
 
 export const OIDC_CODE_MAX_LENGTH = 2048;
 export const OIDC_STATE_MAX_LENGTH = 256;
+export const OIDC_ISSUER_MAX_LENGTH = 512;
 export const OIDC_DISPLAY_NAME_MAX_LENGTH = 120;
 export const OIDC_DEFAULT_DISPLAY_NAME = 'User';
 

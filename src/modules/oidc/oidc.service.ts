@@ -80,11 +80,12 @@ export class OidcService {
     const parsedQuery = oidcCallbackQuerySchema.safeParse({
       code: input.code,
       state: input.state,
+      iss: input.iss,
     });
     if (!parsedQuery.success) {
       throw new AppException(ERROR_CODES.ERR_OIDC_STATE_INVALID);
     }
-    const { code, state } = parsedQuery.data;
+    const { code, state, iss } = parsedQuery.data;
     const txnRecord = await this.transactionStore.consumeAndVerify(
       providerName,
       state,
@@ -96,6 +97,7 @@ export class OidcService {
     const rawIdentity = await oauthProvider.exchangeCode({
       code,
       state,
+      ...(iss ? { iss } : {}),
       nonce: txnRecord.nonce,
       codeVerifier: txnRecord.codeVerifier,
       redirectUri,

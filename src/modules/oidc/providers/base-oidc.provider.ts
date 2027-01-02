@@ -58,7 +58,12 @@ export abstract class BaseOidcProvider extends BaseOAuthProvider {
     try {
       const tokenSet = await client.callback(
         input.redirectUri,
-        { code: input.code, state: input.state },
+        {
+          code: input.code,
+          state: input.state,
+          // Forward RFC 9207 `iss` parameter when provided (required by Google discovery metadata).
+          ...(input.iss ? { iss: input.iss } : {}),
+        },
         {
           state: input.state,
           nonce: input.nonce,
@@ -87,7 +92,8 @@ export abstract class BaseOidcProvider extends BaseOAuthProvider {
         throw error;
       }
       if (error instanceof errors.OPError || error instanceof errors.RPError) {
-        this.logger.warn(`${this.provider} OIDC callback verification rejected: ${error.name}`);
+        const detail = this.formatSafeOidcError(error);
+        this.logger.warn(`${this.provider} OIDC callback verification rejected: ${detail}`);
         throw new AppException(
           ERROR_CODES.ERR_OIDC_STATE_INVALID,
           `${this.provider} OIDC verification failed`,
@@ -100,6 +106,19 @@ export abstract class BaseOidcProvider extends BaseOAuthProvider {
         `Unable to complete ${this.provider} OIDC verification`,
       );
     }
+  }
+
+  private formatSafeOidcError(error: errors.OPError | errors.RPError): string {
+    if (error instanceof errors.OPError) {
+      const code = error.error ?? 'unknown';
+      return error.error_description
+        ? `${error.name} (${code}: ${error.error_description})`
+        : `${error.name} (${code})`;
+    }
+    // Redact nonce/state values that openid-client may interpolate into RPError messages.
+    const sanitized = error.message
+      .replace(/expected\s+\S+,\s+got:\s+\S+/gi, 'expected [REDACTED], got: [REDACTED]');
+    return `${error.name} (${sanitized})`;
   }
 
   private async getClient(): Promise<Client> {

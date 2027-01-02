@@ -397,6 +397,42 @@ describe('Phase 4 Google OIDC module', () => {
       );
     });
 
+    it('forwards RFC 9207 iss query param to exchangeCode when present', async () => {
+      const startRes = await request(app.getHttpServer())
+        .get('/api/v1/auth/oidc/google')
+        .expect(302);
+      const rawTxn = extractCookieValue(
+        startRes.headers['set-cookie'] as unknown as string[],
+        COOKIE_NAMES.OIDC_TXN,
+      )!;
+
+      googleProviderMock.exchangeCode.mockResolvedValue({
+        provider: OAUTH_PROVIDER.GOOGLE,
+        providerUserId: 'google-sub-iss',
+        email: 'iss@example.com',
+        emailVerified: true,
+        displayName: 'Iss User',
+      });
+      repositoryMock.findOauthAccountWithUser.mockResolvedValue(null);
+      repositoryMock.findUserByEmail.mockResolvedValue(null);
+      repositoryMock.createOidcUserWithAccount.mockResolvedValue(TEST_USER_ID);
+
+      await request(app.getHttpServer())
+        .get(
+          '/api/v1/auth/oidc/google/callback?code=auth-code&state=state-1234567890abcdef&iss=https://accounts.google.com',
+        )
+        .set('Cookie', `${COOKIE_NAMES.OIDC_TXN}=${rawTxn}`)
+        .expect(302);
+
+      expect(googleProviderMock.exchangeCode).toHaveBeenCalledWith(
+        expect.objectContaining({
+          code: 'auth-code',
+          state: 'state-1234567890abcdef',
+          iss: 'https://accounts.google.com',
+        }),
+      );
+    });
+
     it('rejects existing email with emailVerified: false using 409 ERR_OIDC_EMAIL_UNVERIFIED', async () => {
       const { state, txnToken } = await oidcService.startFlow(OAUTH_PROVIDER.GOOGLE);
       googleProviderMock.exchangeCode.mockResolvedValue({

@@ -1,3 +1,4 @@
+import { join } from 'path';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
@@ -18,6 +19,10 @@ async function bootstrap(): Promise<void> {
   }
   app.use(helmet());
   app.use(cookieParser());
+  // Serve the interactive demo harness only outside production.
+  if (!config.isProduction) {
+    app.useStaticAssets(join(process.cwd(), 'public'));
+  }
   app.enableCors({
     origin: [...config.corsAllowedOrigins],
     credentials: true,

@@ -2,6 +2,7 @@ import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import {
   OIDC_CODE_MAX_LENGTH,
+  OIDC_ISSUER_MAX_LENGTH,
   OIDC_PROVIDER_VALUES,
   OIDC_STATE_MAX_LENGTH,
 } from './oidc.constants';
@@ -15,6 +16,7 @@ export class OidcProviderParamDto extends createZodDto(oidcProviderParamSchema) 
 export const oidcCallbackQuerySchema = z.object({
   code: z.string().min(1).max(OIDC_CODE_MAX_LENGTH),
   state: z.string().min(1).max(OIDC_STATE_MAX_LENGTH),
+  iss: z.string().min(1).max(OIDC_ISSUER_MAX_LENGTH).optional(),
 });
 
 export const oidcTransactionRecordSchema = z.object({

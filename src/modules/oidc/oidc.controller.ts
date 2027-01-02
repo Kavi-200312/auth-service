@@ -103,6 +103,7 @@ export class OidcController {
       const result = await this.oidcService.handleCallback(params.provider, {
         code: query['code'],
         state: query['state'],
+        iss: query['iss'],
         txnCookie,
         ipAddress: req.ip ?? null,
         userAgent: typeof rawUserAgent === 'string' ? rawUserAgent : null,
